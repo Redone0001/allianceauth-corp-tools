@@ -7598,6 +7598,23 @@
             "default": false,
             "title": "Orphan",
             "type": "boolean"
+          },
+          "pending_group_applicant": {
+            "default": false,
+            "title": "Pending Group Applicant",
+            "type": "boolean"
+          },
+          "can_refresh": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Can Refresh"
           }
         },
         "required": ["main"],

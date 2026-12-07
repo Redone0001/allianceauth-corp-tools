@@ -133,6 +133,10 @@ All permissions are filtered by main character, if a person has neutral alts loa
 | alliance_hr         | nill       | Can access other character's data for own alliance.                          | Alliance only level access                             |
 | corp_hr             | nill       | Can access other character's data for own corp.                              | Own Corp restricted level access                       |
 
+Grant `corptools.view_pending_group_applicants` alongside `corptools.view_characteraudit` to give reviewers read-only Member Audit access to applicants with a pending join request for a group they lead. Grant the permissions to a user, an Auth group, or an Auth state. Alliance Auth recognizes direct **Group Leaders** and members of **Group Leader Groups**, including membership assigned by a state-based Auto Groups rule. Set the leader assignments on the group that receives the join requests.
+
+Reviewers can use **Pending applicants only** in the Account List to find applicants and view their registered characters. The additional access expires as soon as the last qualifying request is approved, rejected, or withdrawn.
+
 ### Corporation
 
 | Perm                    | Admin Site | Perm                                                                         | Description                                                        |

@@ -5,11 +5,15 @@ from typing import List
 from ninja import NinjaAPI
 
 # Django
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q
+
+# Alliance Auth
+from allianceauth.eveonline.models import EveCharacter
 
 # AA Example App
 from corptools import models
 from corptools.api import schema
+from corptools.api.helpers import pending_group_join_requests
 
 
 class ListApiEndpoints:
@@ -23,11 +27,15 @@ class ListApiEndpoints:
             response={200: List[schema.AccountStatus], 403: str},
             tags=self.tags
         )
-        # @decorate_view(cache_page(300))
         def get_account_list(request, orphans=False):
-            characters = models.CharacterAudit.objects.visible_eve_characters(
-                request.user
+            visible = models.CharacterAudit.objects.visible_eve_characters(request.user)
+            pending_requests = pending_group_join_requests(request.user).filter(
+                user_id=OuterRef("character_ownership__user_id"),
+            )
+            characters = EveCharacter.objects.annotate(
+                pending_group_applicant=Exists(pending_requests),
             ).filter(
+                Q(pk__in=visible.order_by().values("pk")) | Q(pending_group_applicant=True),
                 character_id=F(
                     "character_ownership__user__profile__main_character__character_id")
             ).select_related(
@@ -49,6 +57,7 @@ class ListApiEndpoints:
                     if char.character_id not in output:
                         output[main.character_id] = {
                             "main": main,
+                            "pending_group_applicant": char.pending_group_applicant,
                             "characters": []
                         }
                     active = False

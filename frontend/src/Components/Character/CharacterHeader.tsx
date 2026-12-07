@@ -65,7 +65,7 @@ const CharHeader = () => {
           </>
         )}
         <ButtonGroup className="me-3 ms-auto">
-          <RefreshCharButton />
+          {data && data.can_refresh !== false && <RefreshCharButton />}
           {data ? (
             bad_chars.length === 0 ? (
               <OverlayTrigger

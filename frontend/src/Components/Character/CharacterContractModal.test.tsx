@@ -9,11 +9,17 @@ vi.mock("../../api/character", () => ({
   postContractItemsRefresh: vi.fn(),
 }));
 
-const renderModal = (data: components["schemas"]["CharacterContract"] | null) => {
+const renderModal = (data: components["schemas"]["CharacterContract"] | null, canRefresh = true) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CharacterContractModal data={data} shown setShown={() => {}} characterID={42} />
+      <CharacterContractModal
+        data={data}
+        shown
+        setShown={() => {}}
+        characterID={42}
+        canRefresh={canRefresh}
+      />
     </QueryClientProvider>,
   );
 };
@@ -49,5 +55,10 @@ describe("CharacterContractModal repull items button", () => {
   it("disables the button while there is no contract loaded", () => {
     renderModal(null);
     expect(screen.getByRole("button", { name: /Repull Items/i })).toBeDisabled();
+  });
+
+  it("hides the button when reviewing an applicant read-only", () => {
+    renderModal(baseContract, false);
+    expect(screen.queryByRole("button", { name: /Repull Items/i })).not.toBeInTheDocument();
   });
 });

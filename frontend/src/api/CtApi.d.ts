@@ -2541,6 +2541,13 @@ export interface components {
        * @default false
        */
       orphan: boolean;
+      /**
+       * Pending Group Applicant
+       * @default false
+       */
+      pending_group_applicant: boolean;
+      /** Can Refresh */
+      can_refresh?: boolean | null;
     };
     /** CharacterStatus */
     CharacterStatus: {

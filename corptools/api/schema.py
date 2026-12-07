@@ -87,6 +87,8 @@ class AccountStatus(Schema):
     characters: List[CharacterStatus] = None
     main: Character
     orphan: bool = False
+    pending_group_applicant: bool = False
+    can_refresh: Optional[bool] = None
 
 
 class ValueLabel(Schema):

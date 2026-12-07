@@ -6,13 +6,17 @@ import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
+import { useState } from "react";
+import { Form } from "react-bootstrap";
 
 const AccountList = () => {
   const { t } = useTranslation();
+  const [pendingOnly, setPendingOnly] = useState(false);
 
   const { data, isFetching } = useQuery({
     queryKey: ["list"],
     queryFn: () => getCharacterList(),
+    refetchOnWindowFocus: true,
   });
   const columnHelper = createColumnHelper<components["schemas"]["AccountStatus"]>();
 
@@ -85,9 +89,20 @@ const AccountList = () => {
     }),
   ];
 
+  const pendingApplicants = data?.filter((account) => account.pending_group_applicant);
+
   return (
     <>
-      <TableWrapper {...{ data, isFetching, columns }} />
+      {(pendingOnly || !!pendingApplicants?.length) && (
+        <Form.Check
+          className="mb-3"
+          id="pending-applicants-only"
+          label={t("Pending applicants only")}
+          checked={pendingOnly}
+          onChange={(event) => setPendingOnly(event.target.checked)}
+        />
+      )}
+      <TableWrapper data={pendingOnly ? pendingApplicants : data} {...{ isFetching, columns }} />
     </>
   );
 };

@@ -16,7 +16,8 @@ from django.utils.translation import gettext as _
 
 # Alliance Auth
 from allianceauth.eveonline.models import EveCharacter
-from allianceauth.services.hooks import get_extension_logger
+from allianceauth.groupmanagement.managers import GroupManager
+from allianceauth.groupmanagement.models import GroupRequest
 
 # AA Example App
 from corptools.constants.types import (
@@ -34,8 +35,6 @@ from corptools.constants.types import (
 from corptools.constants.wallet import PVE_GLANCE_STATS
 
 from .. import app_settings, models
-
-logger = get_extension_logger(__name__)
 
 
 class Paginator(LimitOffsetPagination):
@@ -57,35 +56,28 @@ class Paginator(LimitOffsetPagination):
         }
 
 
+def pending_group_join_requests(user):
+    if not user.has_perms(("corptools.view_characteraudit", "corptools.view_pending_group_applicants")):
+        return GroupRequest.objects.none()
+
+    groups = GroupManager.get_group_leaders_groups(user)
+    return GroupRequest.objects.filter(leave_request=False, group__in=groups)
+
+
 def get_main_character(request, character_id):
-    perms = True
     main_char = EveCharacter.objects\
         .select_related('character_ownership', 'character_ownership__user__profile', 'character_ownership__user__profile__main_character', )\
         .get(character_id=character_id)
     try:
         main_char = main_char.character_ownership.user.profile.main_character
-    except (ObjectDoesNotExist):
+    except ObjectDoesNotExist:
         pass
 
-    # check access
-    visible = models.CharacterAudit.objects.visible_eve_characters(
-        request.user)
-    if main_char not in visible:
-        account_chars = request.user.profile.main_character.character_ownership.user.character_ownerships.all(
-        )
-        logger.warning(
-            f"{request.user} Can See {list(visible)}, requested {main_char.id}")
-        if main_char in account_chars:
-            pass
-        else:
-            perms = False
+    if main_char is None or not request.user.has_perm('corptools.view_characteraudit'):
+        return False, main_char
 
-    if not request.user.has_perm('corptools.view_characteraudit'):
-        logger.warning(
-            f"{request.user} does not have Perm requested, Requested {main_char.id}")
-        perms = False
-
-    return perms, main_char
+    visible = models.CharacterAudit.objects.visible_eve_characters(request.user)
+    return visible.filter(pk=main_char.pk).exists(), main_char
 
 
 def get_alts_queryset(main_char):
@@ -104,12 +96,33 @@ def resolve_character(request, character_id):
     On success error is None. On failure error is a (403, message) tuple and
     main_char / alts_qs are None.
     """
+    error, main, characters, _ = resolve_character_access(request, character_id)
+    return error, main, characters
+
+
+def resolve_character_access(request, character_id):
+    """Resolve audit access and report whether it includes refresh actions."""
+    denied = (403, _("Permission Denied")), None, None, False
     if character_id == 0:
-        character_id = request.user.profile.main_character.character_id
-    response, main = get_main_character(request, character_id)
-    if not response:
-        return (403, _("Permission Denied")), None, None
-    return None, main, get_alts_queryset(main)
+        viewer_main = request.user.profile.main_character
+        if viewer_main is None:
+            return denied
+        character_id = viewer_main.character_id
+
+    can_refresh, main = get_main_character(request, character_id)
+    if can_refresh:
+        return None, main, get_alts_queryset(main), True
+
+    if main is not None and request.method in ("GET", "HEAD"):
+        applicant_id = pending_group_join_requests(request.user).filter(
+            user__profile__main_character=main,
+            user__character_ownerships__character=main,
+        ).values_list("user_id", flat=True).first()
+        if applicant_id is not None:
+            characters = EveCharacter.objects.filter(character_ownership__user_id=applicant_id)
+            return None, main, characters, False
+
+    return denied
 
 
 def get_corporation_characters(request, corporation_id):

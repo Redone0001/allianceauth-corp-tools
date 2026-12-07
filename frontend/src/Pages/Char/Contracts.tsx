@@ -1,7 +1,7 @@
 import CharacterContractModal from "../../Components/Character/CharacterContractModal";
 import TableWrapper from "../../Components/Tables/BaseTable/TableWrapper";
 import { components } from "../../api/CtApi";
-import { getCharacterContracts } from "../../api/character";
+import { getCharacterContracts, loadCharacterStatus } from "../../api/character";
 import { createColumnHelper } from "@tanstack/react-table";
 import { ChangeEvent, useState } from "react";
 import { Button, Form } from "react-bootstrap";
@@ -19,6 +19,10 @@ const CharacterContracts = () => {
   const { data, isFetching } = useQuery({
     queryKey: ["contracts", characterID],
     queryFn: () => getCharacterContracts(Number(characterID)),
+  });
+  const { data: account } = useQuery({
+    queryKey: ["status", characterID],
+    queryFn: () => loadCharacterStatus(characterID ? Number(characterID) : 0),
   });
   const columnHelper = createColumnHelper<components["schemas"]["CharacterContract"]>();
 
@@ -96,6 +100,7 @@ const CharacterContracts = () => {
         shown={showModal}
         setShown={setModal}
         characterID={characterID ? Number(characterID) : 0}
+        canRefresh={!!account && account.can_refresh !== false}
       />
     </>
   );

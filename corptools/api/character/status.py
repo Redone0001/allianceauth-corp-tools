@@ -11,7 +11,7 @@ from django.utils.translation import gettext as _
 # AA Example App
 from corptools import app_settings, models
 from corptools.api import schema
-from corptools.api.helpers import resolve_character
+from corptools.api.helpers import resolve_character, resolve_character_access
 
 
 class StatusApiEndpoints:
@@ -26,7 +26,7 @@ class StatusApiEndpoints:
             tags=self.tags
         )
         def get_character_status(request, character_id: int):
-            err, main, characters = resolve_character(request, character_id)
+            err, main, characters, can_refresh = resolve_character_access(request, character_id)
             if err:
                 return err
 
@@ -44,7 +44,8 @@ class StatusApiEndpoints:
             characters = characters.select_related(
                 'characteraudit', "characteraudit__location")
             output = {"characters": [],
-                      "main": main
+                      "main": main,
+                      "can_refresh": can_refresh,
                       }
             for character in characters:
                 last_login = None

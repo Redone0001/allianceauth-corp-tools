@@ -4,16 +4,13 @@ from typing import List
 # Third Party
 from ninja import NinjaAPI
 
-# Django
-from django.utils.translation import gettext as _
-
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
 
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import resolve_character
+from corptools.api.helpers import resolve_character, resolve_character_access
 from corptools.task_helpers.char_tasks import update_character_mail_body
 
 logger = get_extension_logger(__name__)
@@ -126,14 +123,14 @@ class InteractionApiEndpoints:
         def get_mail_message_request(request, character_id: int, mail_id: int):
             if character_id == 0:
                 character_id = request.user.profile.main_character.character_id
-            err, main, _ = resolve_character(request, character_id)
+            err, _, _, can_refresh = resolve_character_access(request, character_id)
             if err:
                 return err
 
             msg = models.MailMessage.objects.get(
                 character__character__character_id=character_id, mail_id=mail_id)
 
-            if not msg.body:
+            if not msg.body and can_refresh:
                 try:
                     updated_msg = update_character_mail_body(
                         character_id=character_id, mail_message=msg)

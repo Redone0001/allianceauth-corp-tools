@@ -11,11 +11,13 @@ function CharacterContractModal({
   shown,
   setShown,
   characterID,
+  canRefresh,
 }: {
   data: components["schemas"]["CharacterContract"] | null;
   shown: boolean;
   setShown: (show: boolean) => void;
   characterID: number;
+  canRefresh: boolean;
 }) {
   const { t } = useTranslation();
 
@@ -67,17 +69,19 @@ function CharacterContractModal({
           <StrToFields strValue={data?.title} text={t("Description")} />
         </table>
 
-        <div className="d-flex justify-content-end mb-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={isPending || !data?.contract}
-            onClick={() => data?.contract && repullItems(data.contract)}
-          >
-            <i className={`fa-solid fa-arrows-rotate me-1 ${isPending ? "fa-spin" : ""}`}></i>
-            {t("Repull Items")}
-          </Button>
-        </div>
+        {canRefresh && (
+          <div className="d-flex justify-content-end mb-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isPending || !data?.contract}
+              onClick={() => data?.contract && repullItems(data.contract)}
+            >
+              <i className={`fa-solid fa-arrows-rotate me-1 ${isPending ? "fa-spin" : ""}`}></i>
+              {t("Repull Items")}
+            </Button>
+          </div>
+        )}
 
         <CharacterContractModalTable
           data={data?.items?.filter((item) => item.is_included)}
