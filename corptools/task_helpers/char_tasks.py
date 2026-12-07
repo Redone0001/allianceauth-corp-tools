@@ -16,7 +16,7 @@ from django.utils.html import strip_tags
 
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
-from esi.exceptions import HTTPNotModified
+from esi.exceptions import ESIErrorLimitException, HTTPNotModified
 from esi.models import Token
 
 # AA Example App
@@ -29,6 +29,7 @@ from corptools.task_helpers.update_tasks import (
 
 from .. import providers
 from ..models import (
+    INDUSTRY_JOB_UPDATE_FIELDS,
     CharacterAsset,
     CharacterAudit,
     CharacterContact,
@@ -90,6 +91,32 @@ def get_token(character_id: int, scopes: list) -> "Token":
         return token
     else:
         return False
+
+
+# Keep `IN (...)` lists under DB parameter limits (e.g. SQLite).
+_ID_LOOKUP_CHUNK = 1000
+
+
+def _known_ids(model, field, ids):
+    """Which of `ids` already exist as `model.field`, without loading the
+    whole table."""
+    ids = list({i for i in ids if i is not None})
+    known = set()
+    for i in range(0, len(ids), _ID_LOOKUP_CHUNK):
+        known.update(
+            model.objects.filter(
+                **{f"{field}__in": ids[i:i + _ID_LOOKUP_CHUNK]}
+            ).values_list(field, flat=True)
+        )
+    return known
+
+
+def _known_location_ids(location_ids):
+    return _known_ids(EveLocation, "location_id", location_ids)
+
+
+def _known_eve_ids(eve_ids):
+    return _known_ids(EveName, "eve_id", eve_ids)
 
 
 def update_character_location(character_id, force_refresh=False):
@@ -289,9 +316,7 @@ def update_character_skill_list(character_id, force_refresh=False):
             store_cache=False
         )
 
-        # Delete current SkillList
         _st = time.perf_counter()
-        Skill.objects.filter(character=audit_char).delete()
 
         SkillTotals.objects.update_or_create(
             character=audit_char,
@@ -320,8 +345,13 @@ def update_character_skill_list(character_id, force_refresh=False):
                 trained_skill_level=skill.trained_skill_level
             )
             _create_skills.append(_skill)
-        Skill.objects.bulk_create(
-            _create_skills, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+
+        # Flush + recreate in one transaction so readers (e.g. securegroups
+        # skill filters) never see the character with no skills mid-refresh.
+        with transaction.atomic():
+            Skill.objects.filter(character=audit_char).delete()
+            Skill.objects.bulk_create(
+                _create_skills, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
         logger.debug(
             f"CT_TIME: {time.perf_counter() - _st} update_character_skill_list {character_id}"
@@ -364,10 +394,6 @@ def update_character_skill_queue(character_id, force_refresh=False):
         )
 
         _st = time.perf_counter()
-        # Delete current SkillList
-        SkillQueue.objects.filter(
-            character=audit_char
-        ).delete()
 
         items = []
         _check_skills = []
@@ -386,8 +412,13 @@ def update_character_skill_queue(character_id, force_refresh=False):
                 training_start_sp=item.training_start_sp
             )
             items.append(queue_item)
-        SkillQueue.objects.bulk_create(
-            items, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+
+        with transaction.atomic():
+            SkillQueue.objects.filter(
+                character=audit_char
+            ).delete()
+            SkillQueue.objects.bulk_create(
+                items, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
         logger.debug(
             f"CT_TIME: {time.perf_counter() - _st} update_character_skill_queue {character_id}"
@@ -431,14 +462,14 @@ def update_character_assets(character_id, force_refresh=False):
             f"CT: New assets for: {audit_char.character.character_name}")
 
         _st = time.perf_counter()
-        location_names = list(
-            EveLocation.objects.all().values_list('location_id', flat=True))
+        location_names = _known_location_ids(
+            item.location_id for item in assets)
 
-        item_ids = []
+        item_ids = set()
         items = []
 
         for item in assets:
-            item_ids.append(item.item_id)
+            item_ids.add(item.item_id)
             asset_item = CharacterAsset.from_esi_model(audit_char, item)
 
             # attach location name
@@ -457,7 +488,7 @@ def update_character_assets(character_id, force_refresh=False):
                 f"CT: New ship for: {audit_char.character.character_name}"
             )
             if ship.item_id not in item_ids:
-                if ship.location_id in location_names:
+                if ship.location_id in _known_location_ids([ship.location_id]):
                     ship.location_name_id = ship.location_id
 
                 items.append(ship)
@@ -484,6 +515,8 @@ def update_character_assets(character_id, force_refresh=False):
         try:
             # Get Asset Names!
             update_character_assets_names(character_id)
+        except ESIErrorLimitException:
+            raise  # ESI-wide - let esi_error_retry pause everything
         except Exception as e:
             logger.error(e)
         try:
@@ -495,6 +528,8 @@ def update_character_assets(character_id, force_refresh=False):
             # Enrich blueprint assets with ME/TE/Runs!
             update_character_blueprints(
                 character_id, force_refresh=force_refresh)
+        except ESIErrorLimitException:
+            raise  # ESI-wide - let esi_error_retry pause everything
         except Exception as e:
             logger.error(e)
 
@@ -543,7 +578,8 @@ def update_character_assets_names(character_id):
         singleton=True
     ).order_by("pk")
 
-    for subset in chunks(asset_list, 100):
+    # ESI takes up to 1000 ids per names call
+    for subset in chunks(asset_list, 900):
         assets_names = providers.esi_openapi.client.Assets.PostCharactersCharacterIdAssetsNames(
             character_id=character_id,
             body=[i.item_id for i in subset],
@@ -552,10 +588,13 @@ def update_character_assets_names(character_id):
 
         id_list = {i.item_id: i.name for i in assets_names}
 
+        named = []
         for asset in subset:
             if asset.item_id in id_list:
-                asset.name = id_list.get(asset.item_id)
-                asset.save()
+                asset.name = id_list[asset.item_id]
+                named.append(asset)
+        CharacterAsset.objects.bulk_update(
+            named, ["name"], batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
 
 def update_character_blueprints(character_id, force_refresh=False):
@@ -809,8 +848,11 @@ def update_character_industry_jobs(character_id, force_refresh=False):
     if not token:
         return "No Tokens"
     try:
+        # Without include_completed ESI only returns active jobs, so stored
+        # jobs would never be updated to delivered/cancelled.
         jobs = providers.esi_openapi.client.Industry.GetCharactersCharacterIdIndustryJobs(
             character_id=character_id,
+            include_completed=True,
             token=token
         ).result(
             force_refresh=force_refresh,
@@ -818,34 +860,21 @@ def update_character_industry_jobs(character_id, force_refresh=False):
         )
 
         _st = time.perf_counter()
-        existing_pks = set(
-            CharacterIndustryJob.objects.filter(
-                character=audit_char
-            ).values_list(
-                "job_id",
-                flat=True
+        existing = {
+            job.job_id: job
+            for job in CharacterIndustryJob.objects.filter(
+                character=audit_char,
+                job_id__in=[e.job_id for e in jobs]
             )
-        )
-        type_ids = set()
+        }
         new_events = []
-        # old_events = []
+        updated_events = []
         for event in jobs:
-            type_ids.add(event.blueprint_type_id)
-            if event.product_type_id:
-                type_ids.add(event.product_type_id)
-
-            if event.job_id in existing_pks:
-                _m = CharacterIndustryJob.objects.get(
-                    character=audit_char,
-                    job_id=event.job_id
-                )
-                _m.completed_character_id = event.completed_character_id
-                _m.completed_date = event.completed_date
-                _m.end_date = event.end_date
-                _m.pause_date = event.pause_date
-                _m.status = event.status
-                _m.successful_runs = event.successful_runs
-                _m.save()
+            if event.job_id in existing:
+                _m = existing[event.job_id]
+                for field in INDUSTRY_JOB_UPDATE_FIELDS:
+                    setattr(_m, field, getattr(event, field))
+                updated_events.append(_m)
                 continue
 
             _e = CharacterIndustryJob(
@@ -881,6 +910,13 @@ def update_character_industry_jobs(character_id, force_refresh=False):
             CharacterIndustryJob.objects.bulk_create(
                 new_events,
                 ignore_conflicts=True,
+                batch_size=CT_DB_BULK_CREATE_BATCH_SIZE
+            )
+
+        if len(updated_events):
+            CharacterIndustryJob.objects.bulk_update(
+                updated_events,
+                INDUSTRY_JOB_UPDATE_FIELDS,
                 batch_size=CT_DB_BULK_CREATE_BATCH_SIZE
             )
 
@@ -963,15 +999,18 @@ def update_character_wallet(character_id, force_refresh=False):
         )
 
         _st = time.perf_counter()
-        _current_journal = CharacterWalletJournalEntry.objects.filter(
-            entry_id__in=[  # only fetch the ones we care about to reduce DB loading/ram
-                e.id for e in journal_items
-            ],
-            character=audit_char
-        ).values_list('entry_id', flat=True)
+        _current_journal = set(
+            CharacterWalletJournalEntry.objects.filter(
+                entry_id__in=[  # only fetch the ones we care about to reduce DB loading/ram
+                    e.id for e in journal_items
+                ],
+                character=audit_char
+            ).values_list('entry_id', flat=True)
+        )
 
-        _current_eve_ids = list(
-            EveName.objects.all().values_list('eve_id', flat=True)
+        _current_eve_ids = _known_eve_ids(
+            [e.first_party_id for e in journal_items]
+            + [e.second_party_id for e in journal_items]
         )
 
         _new_names = []
@@ -981,10 +1020,10 @@ def update_character_wallet(character_id, force_refresh=False):
             if item.id not in _current_journal:
                 if item.second_party_id not in _current_eve_ids:
                     _new_names.append(item.second_party_id)
-                    _current_eve_ids.append(item.second_party_id)
+                    _current_eve_ids.add(item.second_party_id)
                 if item.first_party_id not in _current_eve_ids:
                     _new_names.append(item.first_party_id)
-                    _current_eve_ids.append(item.first_party_id)
+                    _current_eve_ids.add(item.first_party_id)
 
                 items.append(
                     CharacterWalletJournalEntry.from_esi_model(
@@ -1109,20 +1148,21 @@ def update_character_clones(character_id, force_refresh=False):
         store_cache=False
     )
 
-    active_jumpclone, _ = JumpClone.objects.update_or_create(
-        character=audit_char,
-        jump_clone_id=0,
-        defaults={"name": "Active Clone"}
-    )
+    with transaction.atomic():
+        active_jumpclone, _ = JumpClone.objects.update_or_create(
+            character=audit_char,
+            jump_clone_id=0,
+            defaults={"name": "Active Clone"}
+        )
 
-    Implant.objects.filter(clone=active_jumpclone).delete()
-    Implant.objects.bulk_create(
-        [
-            Implant(clone=active_jumpclone, type_name_id=implant)
-            for implant in active_clone
-        ],
-        batch_size=CT_DB_BULK_CREATE_BATCH_SIZE
-    )
+        Implant.objects.filter(clone=active_jumpclone).delete()
+        Implant.objects.bulk_create(
+            [
+                Implant(clone=active_jumpclone, type_name_id=implant)
+                for implant in active_clone
+            ],
+            batch_size=CT_DB_BULK_CREATE_BATCH_SIZE
+        )
 
     try:
         jump_clones = providers.esi_openapi.client.Clones.GetCharactersCharacterIdClones(
@@ -1132,8 +1172,8 @@ def update_character_clones(character_id, force_refresh=False):
             store_cache=False
         )
 
-        all_locations = list(EveLocation.objects.all(
-        ).values_list('location_id', flat=True))
+        all_locations = _known_location_ids(
+            clone.location_id for clone in jump_clones.jump_clones)
 
         home_loc = None  # Setting this to  none will force a lookup later on.
         try:
@@ -1154,36 +1194,37 @@ def update_character_clones(character_id, force_refresh=False):
             }
         )
 
-        # remove all but the active clone row, which is managed separately above
-        JumpClone.objects.filter(
-            character=audit_char
-        ).exclude(jump_clone_id=0).delete()
+        with transaction.atomic():
+            # remove all but the active clone row, which is managed separately above
+            JumpClone.objects.filter(
+                character=audit_char
+            ).exclude(jump_clone_id=0).delete()
 
-        implants = []
+            implants = []
 
-        for clone in jump_clones.jump_clones:
-            _jumpclone = JumpClone(
-                character=audit_char,
-                jump_clone_id=clone.jump_clone_id,
-                location_id=clone.location_id,
-                location_type=clone.location_type,
-                name=clone.name
-            )
-            if clone.location_id in all_locations:
-                _jumpclone.location_name_id = clone.location_id
-
-            _jumpclone.save()
-
-            for implant in clone.implants:
-                implants.append(
-                    Implant(
-                        clone=_jumpclone,
-                        type_name_id=implant
-                    )
+            for clone in jump_clones.jump_clones:
+                _jumpclone = JumpClone(
+                    character=audit_char,
+                    jump_clone_id=clone.jump_clone_id,
+                    location_id=clone.location_id,
+                    location_type=clone.location_type,
+                    name=clone.name
                 )
+                if clone.location_id in all_locations:
+                    _jumpclone.location_name_id = clone.location_id
 
-        Implant.objects.bulk_create(
-            implants, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+                _jumpclone.save()
+
+                for implant in clone.implants:
+                    implants.append(
+                        Implant(
+                            clone=_jumpclone,
+                            type_name_id=implant
+                        )
+                    )
+
+            Implant.objects.bulk_create(
+                implants, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
     except HTTPNotModified:
         logger.info(
             f"CT: No New Clone data for: {audit_char.character.character_name}"
@@ -1368,9 +1409,10 @@ def update_character_loyaltypoints(character_id, force_refresh=False):
     if not token:
         return "No Tokens"
 
-    existing_lp_corps = LoyaltyPoint.objects.filter(
-        character=audit_char
-    ).values_list("corporation_id", flat=True)
+    existing_lp = {
+        lp.corporation_id: lp
+        for lp in LoyaltyPoint.objects.filter(character=audit_char)
+    }
 
     try:
         loyaltypoints = providers.esi_openapi.client.Loyalty.GetCharactersCharacterIdLoyaltyPoints(
@@ -1384,22 +1426,20 @@ def update_character_loyaltypoints(character_id, force_refresh=False):
         _bulkcreate = []
         _bulkupdate = []
 
-        for lp in loyaltypoints:
-            lp_corp, _ = EveName.objects.get_or_create_from_esi(
-                lp.corporation_id
-            )
+        corp_ids = {lp.corporation_id for lp in loyaltypoints}
+        EveName.objects.create_bulk_from_esi(
+            list(corp_ids - _known_eve_ids(corp_ids)))
 
-            if lp.corporation_id in existing_lp_corps:
-                existing = LoyaltyPoint.objects.get(
-                    character=audit_char, corporation=lp_corp
-                )
+        for lp in loyaltypoints:
+            if lp.corporation_id in existing_lp:
+                existing = existing_lp[lp.corporation_id]
                 existing.amount = lp.loyalty_points
                 _bulkupdate.append(existing)
             else:
                 _bulkcreate.append(
                     LoyaltyPoint(
                         character=audit_char,
-                        corporation=lp_corp,
+                        corporation_id=lp.corporation_id,
                         amount=lp.loyalty_points
                     )
                 )
@@ -1453,15 +1493,14 @@ def update_character_orders(character_id, force_refresh=False):
 
         _st = time.perf_counter()
 
-        open_ids = list(
+        open_ids = set(
             CharacterMarketOrder.objects.filter(
                 character=audit_char,
                 state='active'
             ).values_list("order_id", flat=True)
         )
-        all_locations = list(
-            EveLocation.objects.all().values_list('location_id', flat=True)
-        )
+        all_locations = _known_location_ids(
+            order.location_id for order in open_orders)
 
         updates = []
         creates = []
@@ -1537,7 +1576,7 @@ def update_character_order_history(character_id, force_refresh=False):
         )
         _st = time.perf_counter()
 
-        closed_ids = list(
+        closed_ids = set(
             CharacterMarketOrder.objects.filter(
                 character=audit_char
             ).values_list(
@@ -1545,12 +1584,8 @@ def update_character_order_history(character_id, force_refresh=False):
                 flat=True
             )
         )
-        all_locations = list(
-            EveLocation.objects.all().values_list(
-                'location_id',
-                flat=True
-            )
-        )
+        all_locations = _known_location_ids(
+            order.location_id for order in order_history)
 
         updates = []
         creates = []
@@ -1630,12 +1665,14 @@ def update_character_notifications(character_id, force_refresh=False):
 
         _st = time.perf_counter()
 
-        last_five_hundred = list(
+        # Check against exactly the ids ESI sent. Comparing against only the
+        # newest 500 stored meant a busy character's older notifications that
+        # were still in the ESI window got inserted again on every update.
+        known = set(
             Notification.objects.filter(
-                character=audit_char
-            ).order_by(
-                '-timestamp'
-            )[:500].values_list(
+                character=audit_char,
+                notification_id__in=[n.notification_id for n in notifications]
+            ).values_list(
                 'notification_id',
                 flat=True
             )
@@ -1644,7 +1681,9 @@ def update_character_notifications(character_id, force_refresh=False):
         _creates = []
         _create_notifs = []
         for note in notifications:
-            if not note.notification_id in last_five_hundred:
+            if note.notification_id not in known:
+                # and any repeats within the response
+                known.add(note.notification_id)
                 _note, _text = Notification.from_esi_model(audit_char, note)
                 _creates.append(_note)
                 _create_notifs.append(_text)
@@ -1787,13 +1826,10 @@ def update_character_mail_headers(character_id, force_refresh=False):
     if not token:
         return False
 
-    # Sets for O(1) membership checks throughout
-    _current_eve_ids = set(
-        EveName.objects.all().values_list('eve_id', flat=True)
-    )
-    _current_mail_rec = set(
-        MailRecipient.objects.all().values_list('recipient_id', flat=True)
-    )
+    # Known ids, filled in page by page for just the ids on that page rather
+    # than loading the whole EveName/MailRecipient tables up front.
+    _current_eve_ids = set()
+    _current_mail_rec = set()
 
     # Mail Labels
     labels = providers.esi_openapi.client.Mail.GetCharactersCharacterIdMailLabels(
@@ -1854,17 +1890,27 @@ def update_character_mail_headers(character_id, force_refresh=False):
         except HTTPNotModified:
             break
 
+        page_ids = set()
+        for msg in mail:
+            page_ids.add(getattr(msg, "from"))
+            page_ids.update(r.recipient_id for r in msg.recipients)
+        _current_eve_ids.update(_known_eve_ids(page_ids))
+        _current_mail_rec.update(
+            _known_ids(MailRecipient, "recipient_id", page_ids))
+
         names_to_create = set()
         for msg in mail:
             if getattr(msg, "from") not in _current_eve_ids and not _mail_sender_is_mailing_list(msg):
                 names_to_create.add(getattr(msg, "from"))
 
             for recip in msg.recipients:
-                if recip.recipient_type != "mailing_list":
+                if recip.recipient_type != "mailing_list" and recip.recipient_id not in _current_eve_ids:
                     names_to_create.add(recip.recipient_id)
         try:
             EveName.objects.create_bulk_from_esi(list(names_to_create))
             _current_eve_ids.update(names_to_create)
+        except ESIErrorLimitException:
+            raise  # ESI-wide - let esi_error_retry pause everything
         except Exception as e:
             logger.error(
                 f"Error Bulk creating eve names for mail headers: {e}")
@@ -1894,6 +1940,8 @@ def update_character_mail_headers(character_id, force_refresh=False):
                                 getattr(msg, "from")
                             )
                             _current_eve_ids.add(getattr(msg, "from"))
+                        except ESIErrorLimitException:
+                            raise  # ESI-wide - let esi_error_retry pause everything
                         except Exception as e:
                             logger.error(
                                 f"Error creating eve name for mail header: {e} {vars(msg)}")
@@ -1996,10 +2044,6 @@ def update_character_contacts(character_id, force_refresh=False):
     if not token:
         return False
 
-    _current_eve_ids = list(
-        EveName.objects.all().values_list('eve_id', flat=True)
-    )
-
     try:
         labels = providers.esi_openapi.client.Contacts.GetCharactersCharacterIdContactsLabels(
             character_id=character_id,
@@ -2019,9 +2063,10 @@ def update_character_contacts(character_id, force_refresh=False):
             _label_item.build_id()
             labels_to_create.append(_label_item)
 
-        CharacterContactLabel.objects.filter(character=audit_char).delete()
-        CharacterContactLabel.objects.bulk_create(
-            labels_to_create, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+        with transaction.atomic():
+            CharacterContactLabel.objects.filter(character=audit_char).delete()
+            CharacterContactLabel.objects.bulk_create(
+                labels_to_create, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
         logger.debug(
             f"CT_TIME: {time.perf_counter() - _st} CharacterContactLabel {character_id}"
@@ -2041,6 +2086,8 @@ def update_character_contacts(character_id, force_refresh=False):
         )
         _st = time.perf_counter()
 
+        _current_eve_ids = _known_eve_ids(c.contact_id for c in contacts)
+
         ContactLabelThrough = CharacterContact.labels.through
         _contacts_to_create = []
         _through_to_create = []
@@ -2049,7 +2096,7 @@ def update_character_contacts(character_id, force_refresh=False):
                 EveName.objects.get_or_create_from_esi(
                     contact.contact_id
                 )
-                _current_eve_ids.append(contact.contact_id)
+                _current_eve_ids.add(contact.contact_id)
 
             _contact_item = CharacterContact.from_esi_model(
                 audit_char, contact)
@@ -2065,12 +2112,13 @@ def update_character_contacts(character_id, force_refresh=False):
                     )
                     _through_to_create.append(_lbl)
 
-        CharacterContact.objects.filter(character=audit_char).delete()
+        with transaction.atomic():
+            CharacterContact.objects.filter(character=audit_char).delete()
 
-        CharacterContact.objects.bulk_create(
-            _contacts_to_create, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
-        ContactLabelThrough.objects.bulk_create(
-            _through_to_create, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+            CharacterContact.objects.bulk_create(
+                _contacts_to_create, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
+            ContactLabelThrough.objects.bulk_create(
+                _through_to_create, ignore_conflicts=True, batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
         logger.debug(
             f"CT_TIME: {time.perf_counter() - _st} update_character_contacts {character_id}"
@@ -2189,7 +2237,7 @@ def update_character_contracts(character_id, force_refresh=False):
 
         eve_names = set()
 
-        contract_ids = list(
+        contract_ids = set(
             Contract.objects.filter(
                 character=audit_char
             ).values_list(

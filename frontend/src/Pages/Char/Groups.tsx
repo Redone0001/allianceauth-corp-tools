@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Alert, Button, Card, Form, InputGroup, ListGroup } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
-import axios from "axios";
+import { ApiError } from "../../api/Api";
 import {
   changeCharacterGroup,
   CharacterGroup,
@@ -145,8 +145,8 @@ export default function CharacterGroupsPage() {
   if (isPending) return <PanelLoader />;
   if (isError || !data) return <ErrorLoader />;
   const errorMessage =
-    axios.isAxiosError(mutation.error) && typeof mutation.error.response?.data === "string"
-      ? mutation.error.response.data
+    mutation.error instanceof ApiError && typeof mutation.error.body === "string"
+      ? mutation.error.body
       : t("Unable to save the group. Please try again.");
   return (
     <>

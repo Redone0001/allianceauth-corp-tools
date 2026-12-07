@@ -20,7 +20,7 @@ from corptools.api.helpers import (
     get_main_character,
 )
 
-from ..schema import Character
+from ..schema import Character, MiningLedger
 
 logger = get_extension_logger(__name__)
 
@@ -32,7 +32,7 @@ class MiningApiEndpoints:
     def __init__(self, api: NinjaAPI):
         @api.get(
             "corporation/{corporation_id}/mining",
-            response={200: dict, 403: str},
+            response={200: MiningLedger, 403: str},
             tags=self.tags
         )
         def get_corporation_agregated_mining(
@@ -80,6 +80,10 @@ class MiningApiEndpoints:
                 'character__character__character_ownership__user__profile__main_character',
                 'type_name',
                 'type_name__group'
+            ).order_by(
+                # Fixed row order, so each day's ores/characters/systems
+                # come out the same on every database.
+                'date', 'id'
             )
 
             all_ores = set()

@@ -20,7 +20,6 @@ const CharacterMail = () => {
     queryKey: ["mail", characterID],
     queryFn: () => loadMail(Number(characterID)),
     initialData: [] as MailListItem[],
-    refetchOnWindowFocus: false,
   });
 
   const columnHelper = createColumnHelper<MailListItem>();
@@ -63,7 +62,10 @@ const CharacterMail = () => {
     }),
     columnHelper.accessor("timestamp", {
       header: t("Date"),
-      cell: (cell) => <div>{new Date(cell.getValue()).toLocaleString()}</div>,
+      cell: (cell) => {
+        const timestamp = cell.getValue();
+        return <div>{timestamp ? new Date(timestamp).toLocaleString() : ""}</div>;
+      },
     }),
     columnHelper.accessor("subject", {
       header: t("Subject"),

@@ -1,0 +1,2 @@
+import{T as e}from"./@app-libs-KHrSZefo.js";import{t}from"./BaseTable-j340VzU5.js";var n=e(),r=({data:e,isFetching:r,columns:i,initialState:a})=>(0,n.jsx)(t,{isFetching:r,columns:i,data:e,initialState:a});export{r as t};
+//# sourceMappingURL=TableWrapper-S8oSkmJm.js.map

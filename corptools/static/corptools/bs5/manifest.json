@@ -1,54 +1,148 @@
 {
-  "_@app-libs-Dr2_1TR7.js": {
-    "file": "assets/@app-libs-Dr2_1TR7.js",
+  "_@app-libs-KHrSZefo.js": {
+    "file": "assets/@app-libs-KHrSZefo.js",
     "name": "@app-libs",
     "imports": [
-      "_rolldown-runtime-QTnfLwEv.js"
+      "_rolldown-runtime-WkwZ5CU-.js"
     ]
   },
-  "_@bootstrap-libs-Cu3zyQku.js": {
-    "file": "assets/@bootstrap-libs-Cu3zyQku.js",
+  "_@bootstrap-libs-B5HiZjWs.js": {
+    "file": "assets/@bootstrap-libs-B5HiZjWs.js",
     "name": "@bootstrap-libs",
     "imports": [
-      "_rolldown-runtime-QTnfLwEv.js",
-      "_@app-libs-Dr2_1TR7.js"
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js"
     ]
   },
-  "_@lang-libs-BSfFz2Em.js": {
-    "file": "assets/@lang-libs-BSfFz2Em.js",
+  "_@lang-libs-ZFVNHz0n.js": {
+    "file": "assets/@lang-libs-ZFVNHz0n.js",
     "name": "@lang-libs",
     "imports": [
-      "_rolldown-runtime-QTnfLwEv.js",
-      "_@app-libs-Dr2_1TR7.js"
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js"
     ]
   },
-  "_@react-libs-DQai7agl.js": {
-    "file": "assets/@react-libs-DQai7agl.js",
+  "_@react-libs-IHAnDI9S.js": {
+    "file": "assets/@react-libs-IHAnDI9S.js",
     "name": "@react-libs",
     "imports": [
-      "_rolldown-runtime-QTnfLwEv.js",
-      "_@app-libs-Dr2_1TR7.js",
-      "_@bootstrap-libs-Cu3zyQku.js"
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js"
     ]
   },
-  "_rolldown-runtime-QTnfLwEv.js": {
-    "file": "assets/rolldown-runtime-QTnfLwEv.js",
-    "name": "rolldown-runtime"
-  },
-  "index.html": {
-    "file": "assets/index-Pbv9pU5W.js",
-    "name": "index",
-    "src": "index.html",
-    "isEntry": true,
+  "_ActivityMap-CnOGExJQ.js": {
+    "file": "assets/ActivityMap-CnOGExJQ.js",
+    "name": "ActivityMap",
     "imports": [
-      "_rolldown-runtime-QTnfLwEv.js",
-      "_@app-libs-Dr2_1TR7.js",
-      "_@react-libs-DQai7agl.js",
-      "_@bootstrap-libs-Cu3zyQku.js",
-      "_@lang-libs-BSfFz2Em.js"
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "_dist-CF_-hDco.js",
+      "_SpaceMapCanvas-7W5dWIZa.js"
+    ]
+  },
+  "_AssetGroups-kKKv8dyj.js": {
+    "file": "assets/AssetGroups-kKKv8dyj.js",
+    "name": "AssetGroups",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js"
+    ]
+  },
+  "_AtAGlance-CYxhPJKo.css": {
+    "file": "static/corptools/bs5/static/css/AtAGlance-CYxhPJKo.css",
+    "src": "_AtAGlance-CYxhPJKo.css"
+  },
+  "_AtAGlance.module-CeIVf5az.js": {
+    "file": "assets/AtAGlance.module-CeIVf5az.js",
+    "name": "AtAGlance.module",
+    "css": [
+      "static/corptools/bs5/static/css/AtAGlance-CYxhPJKo.css"
+    ]
+  },
+  "_BaseTable-B9S34i2c.css": {
+    "file": "static/corptools/bs5/static/css/BaseTable-B9S34i2c.css",
+    "src": "_BaseTable-B9S34i2c.css"
+  },
+  "_BaseTable-j340VzU5.js": {
+    "file": "assets/BaseTable-j340VzU5.js",
+    "name": "BaseTable",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js"
     ],
     "css": [
-      "static/corptools/bs5/static/css/index-DX81svkm.css"
+      "static/corptools/bs5/static/css/BaseTable-B9S34i2c.css"
+    ]
+  },
+  "_BooleanCheckbox-At4aTMq5.js": {
+    "file": "assets/BooleanCheckbox-At4aTMq5.js",
+    "name": "BooleanCheckbox",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_CharacterAssetLocationSelect-Bas3p7-X.js": {
+    "file": "assets/CharacterAssetLocationSelect-Bas3p7-X.js",
+    "name": "CharacterAssetLocationSelect",
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_LabeledSelect-D48owEfw.js"
+    ]
+  },
+  "_CorpAssetLocationSelect-DIqSPkvj.js": {
+    "file": "assets/CorpAssetLocationSelect-DIqSPkvj.js",
+    "name": "CorpAssetLocationSelect",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_LabeledSelect-D48owEfw.js"
+    ]
+  },
+  "_DoctrineCheck-Cp4KUqjx.js": {
+    "file": "assets/DoctrineCheck-Cp4KUqjx.js",
+    "name": "DoctrineCheck",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "_SkillBlockKey-mWsErVpW.js"
+    ]
+  },
+  "_Factions-CbWVVW3z.js": {
+    "file": "assets/Factions-CbWVVW3z.js",
+    "name": "Factions",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_string-M6-fDGs7.js",
+      "_value-C29km27f.js",
+      "_linear-B2r74nxR.js",
+      "_AtAGlance.module-CeIVf5az.js",
+      "_defaultLocale-9cN0Xzc_.js",
+      "_band-D2AMFoNN.js",
+      "_IconStatusCard.helpers-Bgf-MXvL.js"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/Factions-DpuqF91x.css"
     ],
     "assets": [
       "static/corptools/bs5/static/img/omega_128-B8POqXI6.png",
@@ -68,7 +162,935 @@
       "static/corptools/bs5/static/img/amarr_128-B9KvGWt4.png",
       "static/corptools/bs5/static/img/caldari_128-BSQ2VRRx.png",
       "static/corptools/bs5/static/img/gallente_128-oOYpsEmX.png",
-      "static/corptools/bs5/static/img/minmatar128-BCerHXFk.png",
+      "static/corptools/bs5/static/img/minmatar128-BCerHXFk.png"
+    ]
+  },
+  "_Factions-DpuqF91x.css": {
+    "file": "static/corptools/bs5/static/css/Factions-DpuqF91x.css",
+    "src": "_Factions-DpuqF91x.css"
+  },
+  "_GroupedCharacters-BRzajfyI.js": {
+    "file": "assets/GroupedCharacters-BRzajfyI.js",
+    "name": "GroupedCharacters",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "_characterGroups-BhBBFzgj.js"
+    ]
+  },
+  "_IconStatusCard.helpers-Bgf-MXvL.js": {
+    "file": "assets/IconStatusCard.helpers-Bgf-MXvL.js",
+    "name": "IconStatusCard.helpers"
+  },
+  "_LabeledSelect-D48owEfw.js": {
+    "file": "assets/LabeledSelect-D48owEfw.js",
+    "name": "LabeledSelect",
+    "imports": [
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_LedgerGraph-BWmlGuCw.css": {
+    "file": "static/corptools/bs5/static/css/LedgerGraph-BWmlGuCw.css",
+    "src": "_LedgerGraph-BWmlGuCw.css"
+  },
+  "_LedgerGraph-Ds_7ZRD8.js": {
+    "file": "assets/LedgerGraph-Ds_7ZRD8.js",
+    "name": "LedgerGraph",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_string-M6-fDGs7.js",
+      "_nivo-legends-DmJJQD2g.js",
+      "_linear-B2r74nxR.js",
+      "_defaultLocale-9cN0Xzc_.js",
+      "_band-D2AMFoNN.js"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/LedgerGraph-BWmlGuCw.css"
+    ]
+  },
+  "_ModalFields-CMkGU7wM.js": {
+    "file": "assets/ModalFields-CMkGU7wM.js",
+    "name": "ModalFields",
+    "imports": [
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_NameObjectArrayFilterFn-DPgMr25c.js": {
+    "file": "assets/NameObjectArrayFilterFn-DPgMr25c.js",
+    "name": "NameObjectArrayFilterFn"
+  },
+  "_PortraitCard-C2bh6b6U.js": {
+    "file": "assets/PortraitCard-C2bh6b6U.js",
+    "name": "PortraitCard",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "index.html"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/PortraitCard-CbS1SXGj.css"
+    ]
+  },
+  "_PortraitCard-CbS1SXGj.css": {
+    "file": "static/corptools/bs5/static/css/PortraitCard-CbS1SXGj.css",
+    "src": "_PortraitCard-CbS1SXGj.css"
+  },
+  "_ReactTimeAgo-hBE_LzQr.js": {
+    "file": "assets/ReactTimeAgo-hBE_LzQr.js",
+    "name": "ReactTimeAgo",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js"
+    ]
+  },
+  "_RefTypeLabel-D3eHLpTc.js": {
+    "file": "assets/RefTypeLabel-D3eHLpTc.js",
+    "name": "RefTypeLabel",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_SecurityStatusBadge-Cwmo3mzv.js": {
+    "file": "assets/SecurityStatusBadge-Cwmo3mzv.js",
+    "name": "SecurityStatusBadge",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_AtAGlance.module-CeIVf5az.js"
+    ]
+  },
+  "_SkillBlockKey-BCd4euGI.css": {
+    "file": "static/corptools/bs5/static/css/SkillBlockKey-BCd4euGI.css",
+    "src": "_SkillBlockKey-BCd4euGI.css"
+  },
+  "_SkillBlockKey-mWsErVpW.js": {
+    "file": "assets/SkillBlockKey-mWsErVpW.js",
+    "name": "SkillBlockKey",
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_SkillLevelBlock-zRt-ZHFN.js"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/SkillBlockKey-BCd4euGI.css"
+    ]
+  },
+  "_SkillLevelBlock-zRt-ZHFN.js": {
+    "file": "assets/SkillLevelBlock-zRt-ZHFN.js",
+    "name": "SkillLevelBlock",
+    "imports": [
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_SovereigntyMap-Du_izSZ9.js": {
+    "file": "assets/SovereigntyMap-Du_izSZ9.js",
+    "name": "SovereigntyMap",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_dist-CF_-hDco.js",
+      "_SpaceMapCanvas-7W5dWIZa.js",
+      "_TimeTill-CaHo8zPX.js",
+      "_sovereigntyShared-n-rsKJRj.js"
+    ]
+  },
+  "_SpaceMapCanvas-7W5dWIZa.js": {
+    "file": "assets/SpaceMapCanvas-7W5dWIZa.js",
+    "name": "SpaceMapCanvas",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_string-M6-fDGs7.js",
+      "_value-C29km27f.js"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/SpaceMapCanvas-DLioOiRN.css"
+    ]
+  },
+  "_SpaceMapCanvas-DLioOiRN.css": {
+    "file": "static/corptools/bs5/static/css/SpaceMapCanvas-DLioOiRN.css",
+    "src": "_SpaceMapCanvas-DLioOiRN.css"
+  },
+  "_TableWrapper-S8oSkmJm.js": {
+    "file": "assets/TableWrapper-S8oSkmJm.js",
+    "name": "TableWrapper",
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_BaseTable-j340VzU5.js"
+    ]
+  },
+  "_TextFilter-CB4bjoRQ.js": {
+    "file": "assets/TextFilter-CB4bjoRQ.js",
+    "name": "TextFilter",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js"
+    ]
+  },
+  "_TimeTill-CaHo8zPX.js": {
+    "file": "assets/TimeTill-CaHo8zPX.js",
+    "name": "TimeTill",
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_ReactTimeAgo-hBE_LzQr.js"
+    ]
+  },
+  "_band-D2AMFoNN.js": {
+    "file": "assets/band-D2AMFoNN.js",
+    "name": "band",
+    "imports": [
+      "_defaultLocale-9cN0Xzc_.js"
+    ]
+  },
+  "_characterGroups-BhBBFzgj.js": {
+    "file": "assets/characterGroups-BhBBFzgj.js",
+    "name": "characterGroups",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_defaultLocale-9cN0Xzc_.js": {
+    "file": "assets/defaultLocale-9cN0Xzc_.js",
+    "name": "defaultLocale"
+  },
+  "_dist-CF_-hDco.js": {
+    "file": "assets/dist-CF_-hDco.js",
+    "name": "dist",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js"
+    ]
+  },
+  "_line-BDw3jJHr.js": {
+    "file": "assets/line-BDw3jJHr.js",
+    "name": "line",
+    "imports": [
+      "_nivo-legends-DmJJQD2g.js"
+    ]
+  },
+  "_linear-B2r74nxR.js": {
+    "file": "assets/linear-B2r74nxR.js",
+    "name": "linear",
+    "imports": [
+      "_string-M6-fDGs7.js",
+      "_value-C29km27f.js",
+      "_defaultLocale-9cN0Xzc_.js"
+    ]
+  },
+  "_nivo-legends-DmJJQD2g.js": {
+    "file": "assets/nivo-legends-DmJJQD2g.js",
+    "name": "nivo-legends",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_string-M6-fDGs7.js",
+      "_defaultLocale-9cN0Xzc_.js"
+    ]
+  },
+  "_rolldown-runtime-WkwZ5CU-.js": {
+    "file": "assets/rolldown-runtime-WkwZ5CU-.js",
+    "name": "rolldown-runtime"
+  },
+  "_sovereigntyShared-n-rsKJRj.js": {
+    "file": "assets/sovereigntyShared-n-rsKJRj.js",
+    "name": "sovereigntyShared"
+  },
+  "_string-M6-fDGs7.js": {
+    "file": "assets/string-M6-fDGs7.js",
+    "name": "string"
+  },
+  "_useCorporationId-BxS8ZVl4.js": {
+    "file": "assets/useCorporationId-BxS8ZVl4.js",
+    "name": "useCorporationId",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_dist-CF_-hDco.js",
+      "_LabeledSelect-D48owEfw.js"
+    ]
+  },
+  "_value-C29km27f.js": {
+    "file": "assets/value-C29km27f.js",
+    "name": "value",
+    "imports": [
+      "_string-M6-fDGs7.js"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-BiaM3m0l.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js"
+    ],
+    "dynamicImports": [
+      "src/Pages/Char/Groups.tsx",
+      "src/Pages/Char/AccountList.tsx",
+      "src/Pages/Char/ActivityMap.tsx",
+      "src/Pages/Char/AssetsGroups.tsx",
+      "src/Pages/Char/AssetsList.tsx",
+      "src/Pages/Char/Clones.tsx",
+      "src/Pages/Char/Contacts.tsx",
+      "src/Pages/Char/Contracts.tsx",
+      "src/Pages/Char/Doctrines.tsx",
+      "src/Pages/Char/FitCheck.tsx",
+      "src/Pages/Char/LoyaltyPoints.tsx",
+      "src/Pages/Char/Mail.tsx",
+      "src/Pages/Char/MercenaryDens.tsx",
+      "src/Pages/Char/MercenaryTacticalOperations.tsx",
+      "src/Pages/Char/Market.tsx",
+      "src/Pages/Char/Notifications.tsx",
+      "src/Pages/Char/Overview.tsx",
+      "src/Pages/Char/PubData.tsx",
+      "src/Pages/Char/Roles.tsx",
+      "src/Pages/Char/SkillQueue.tsx",
+      "src/Pages/Char/Skills.tsx",
+      "src/Pages/Char/Status.tsx",
+      "src/Pages/Char/Wallet.tsx",
+      "src/Pages/Corp/AtAGlance.tsx",
+      "src/Pages/Corp/Structures.tsx",
+      "src/Pages/Char/WalletActivity.tsx",
+      "src/Pages/Char/MiningLedger.tsx",
+      "src/Pages/Corp/Bridges.tsx",
+      "src/Pages/Corp/ActivityMap.tsx",
+      "src/Pages/Corp/AssetsGroups.tsx",
+      "src/Pages/Corp/AssetsList.tsx",
+      "src/Pages/Corp/Wallet.tsx",
+      "src/Pages/Corp/Pocos.tsx",
+      "src/Pages/Corp/Status.tsx",
+      "src/Pages/Corp/Starbases.tsx",
+      "src/Pages/Corp/MiningLedger.tsx",
+      "src/Pages/Corp/SovereigntyHubs.tsx",
+      "src/Pages/Corp/SovereigntyMap.tsx",
+      "src/Pages/Corp/Dens.tsx",
+      "src/Pages/Dash/SovereigntyMap.tsx"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/index-BeIl_wPQ.css"
+    ]
+  },
+  "src/Pages/Char/AccountList.tsx": {
+    "file": "assets/AccountList-5qRCR7Ml.js",
+    "name": "AccountList",
+    "src": "src/Pages/Char/AccountList.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js"
+    ]
+  },
+  "src/Pages/Char/ActivityMap.tsx": {
+    "file": "assets/ActivityMap-0N8eRnHw.js",
+    "name": "ActivityMap",
+    "src": "src/Pages/Char/ActivityMap.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_ActivityMap-CnOGExJQ.js"
+    ]
+  },
+  "src/Pages/Char/AssetsGroups.tsx": {
+    "file": "assets/AssetsGroups-CfVxBbk6.js",
+    "name": "AssetsGroups",
+    "src": "src/Pages/Char/AssetsGroups.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_LabeledSelect-D48owEfw.js",
+      "_CharacterAssetLocationSelect-Bas3p7-X.js",
+      "_AssetGroups-kKKv8dyj.js"
+    ]
+  },
+  "src/Pages/Char/AssetsList.tsx": {
+    "file": "assets/AssetsList-DeDObVaV.js",
+    "name": "AssetsList",
+    "src": "src/Pages/Char/AssetsList.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_dist-CF_-hDco.js",
+      "_LabeledSelect-D48owEfw.js",
+      "_CharacterAssetLocationSelect-Bas3p7-X.js",
+      "_SecurityStatusBadge-Cwmo3mzv.js"
+    ]
+  },
+  "src/Pages/Char/Clones.tsx": {
+    "file": "assets/Clones-t53NvoXM.js",
+    "name": "Clones",
+    "src": "src/Pages/Char/Clones.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js"
+    ]
+  },
+  "src/Pages/Char/Contacts.tsx": {
+    "file": "assets/Contacts-BdNoaLjH.js",
+    "name": "Contacts",
+    "src": "src/Pages/Char/Contacts.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_BooleanCheckbox-At4aTMq5.js"
+    ]
+  },
+  "src/Pages/Char/Contracts.tsx": {
+    "file": "assets/Contracts-Ca7_nOM8.js",
+    "name": "Contracts",
+    "src": "src/Pages/Char/Contracts.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_AtAGlance.module-CeIVf5az.js",
+      "_ModalFields-CMkGU7wM.js"
+    ]
+  },
+  "src/Pages/Char/Doctrines.tsx": {
+    "file": "assets/Doctrines-DOMOoUpy.js",
+    "name": "Doctrines",
+    "src": "src/Pages/Char/Doctrines.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_GroupedCharacters-BRzajfyI.js",
+      "_TextFilter-CB4bjoRQ.js",
+      "_DoctrineCheck-Cp4KUqjx.js"
+    ]
+  },
+  "src/Pages/Char/FitCheck.tsx": {
+    "file": "assets/FitCheck-B6j_BQE0.js",
+    "name": "FitCheck",
+    "src": "src/Pages/Char/FitCheck.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_DoctrineCheck-Cp4KUqjx.js"
+    ]
+  },
+  "src/Pages/Char/Groups.tsx": {
+    "file": "assets/Groups-CheLG3Ce.js",
+    "name": "Groups",
+    "src": "src/Pages/Char/Groups.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_characterGroups-BhBBFzgj.js"
+    ]
+  },
+  "src/Pages/Char/LoyaltyPoints.tsx": {
+    "file": "assets/LoyaltyPoints-CvJ9W1Q2.js",
+    "name": "LoyaltyPoints",
+    "src": "src/Pages/Char/LoyaltyPoints.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js"
+    ]
+  },
+  "src/Pages/Char/Mail.tsx": {
+    "file": "assets/Mail-Ctenpea7.js",
+    "name": "Mail",
+    "src": "src/Pages/Char/Mail.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_ModalFields-CMkGU7wM.js"
+    ]
+  },
+  "src/Pages/Char/Market.tsx": {
+    "file": "assets/Market-CmCjcnA9.js",
+    "name": "Market",
+    "src": "src/Pages/Char/Market.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js"
+    ]
+  },
+  "src/Pages/Char/MercenaryDens.tsx": {
+    "file": "assets/MercenaryDens-Dy1SqzLX.js",
+    "name": "MercenaryDens",
+    "src": "src/Pages/Char/MercenaryDens.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_TimeTill-CaHo8zPX.js"
+    ]
+  },
+  "src/Pages/Char/MercenaryTacticalOperations.tsx": {
+    "file": "assets/MercenaryTacticalOperations-BPQhBPYf.js",
+    "name": "MercenaryTacticalOperations",
+    "src": "src/Pages/Char/MercenaryTacticalOperations.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_TimeTill-CaHo8zPX.js"
+    ]
+  },
+  "src/Pages/Char/MiningLedger.tsx": {
+    "file": "assets/MiningLedger-4eYX6PIC.js",
+    "name": "MiningLedger",
+    "src": "src/Pages/Char/MiningLedger.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_LedgerGraph-Ds_7ZRD8.js"
+    ]
+  },
+  "src/Pages/Char/Notifications.tsx": {
+    "file": "assets/Notifications-Dsm0TpeJ.js",
+    "name": "Notifications",
+    "src": "src/Pages/Char/Notifications.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_BooleanCheckbox-At4aTMq5.js"
+    ]
+  },
+  "src/Pages/Char/Overview.tsx": {
+    "file": "assets/Overview-n5E6Std1.js",
+    "name": "Overview",
+    "src": "src/Pages/Char/Overview.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_AtAGlance.module-CeIVf5az.js",
+      "_Factions-CbWVVW3z.js",
+      "_IconStatusCard.helpers-Bgf-MXvL.js"
+    ]
+  },
+  "src/Pages/Char/PubData.tsx": {
+    "file": "assets/PubData-o0MVJglS.js",
+    "name": "PubData",
+    "src": "src/Pages/Char/PubData.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_PortraitCard-C2bh6b6U.js"
+    ]
+  },
+  "src/Pages/Char/Roles.tsx": {
+    "file": "assets/Roles-3DA97s-q.js",
+    "name": "Roles",
+    "src": "src/Pages/Char/Roles.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_BooleanCheckbox-At4aTMq5.js"
+    ]
+  },
+  "src/Pages/Char/SkillQueue.tsx": {
+    "file": "assets/SkillQueue-uPgMZJp6.js",
+    "name": "SkillQueue",
+    "src": "src/Pages/Char/SkillQueue.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_GroupedCharacters-BRzajfyI.js",
+      "_SkillLevelBlock-zRt-ZHFN.js",
+      "_ReactTimeAgo-hBE_LzQr.js",
+      "_PortraitCard-C2bh6b6U.js"
+    ]
+  },
+  "src/Pages/Char/Skills.tsx": {
+    "file": "assets/Skills-BEKinnto.js",
+    "name": "Skills",
+    "src": "src/Pages/Char/Skills.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_nivo-legends-DmJJQD2g.js",
+      "_linear-B2r74nxR.js",
+      "_TextFilter-CB4bjoRQ.js",
+      "_SkillBlockKey-mWsErVpW.js",
+      "_defaultLocale-9cN0Xzc_.js",
+      "_line-BDw3jJHr.js"
+    ]
+  },
+  "src/Pages/Char/Status.tsx": {
+    "file": "assets/Status-DfiRxfXv.js",
+    "name": "Status",
+    "src": "src/Pages/Char/Status.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_GroupedCharacters-BRzajfyI.js",
+      "_PortraitCard-C2bh6b6U.js"
+    ]
+  },
+  "src/Pages/Char/Wallet.tsx": {
+    "file": "assets/Wallet-C4xM_EAT.js",
+    "name": "Wallet",
+    "src": "src/Pages/Char/Wallet.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_RefTypeLabel-D3eHLpTc.js"
+    ]
+  },
+  "src/Pages/Char/WalletActivity.tsx": {
+    "file": "assets/WalletActivity-C9u2cg1I.js",
+    "name": "WalletActivity",
+    "src": "src/Pages/Char/WalletActivity.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_nivo-legends-DmJJQD2g.js",
+      "_defaultLocale-9cN0Xzc_.js",
+      "_line-BDw3jJHr.js",
+      "_IconStatusCard.helpers-Bgf-MXvL.js"
+    ]
+  },
+  "src/Pages/Corp/ActivityMap.tsx": {
+    "file": "assets/ActivityMap-Bk4go7lp.js",
+    "name": "ActivityMap",
+    "src": "src/Pages/Corp/ActivityMap.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "index.html",
+      "_ActivityMap-CnOGExJQ.js",
+      "_useCorporationId-BxS8ZVl4.js"
+    ]
+  },
+  "src/Pages/Corp/AssetsGroups.tsx": {
+    "file": "assets/AssetsGroups-BZPr1dLz.js",
+    "name": "AssetsGroups",
+    "src": "src/Pages/Corp/AssetsGroups.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_LabeledSelect-D48owEfw.js",
+      "_AssetGroups-kKKv8dyj.js",
+      "_useCorporationId-BxS8ZVl4.js",
+      "_CorpAssetLocationSelect-DIqSPkvj.js"
+    ]
+  },
+  "src/Pages/Corp/AssetsList.tsx": {
+    "file": "assets/AssetsList-CRp8-FIF.js",
+    "name": "AssetsList",
+    "src": "src/Pages/Corp/AssetsList.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_dist-CF_-hDco.js",
+      "_LabeledSelect-D48owEfw.js",
+      "_SecurityStatusBadge-Cwmo3mzv.js",
+      "_useCorporationId-BxS8ZVl4.js",
+      "_CorpAssetLocationSelect-DIqSPkvj.js"
+    ]
+  },
+  "src/Pages/Corp/AtAGlance.tsx": {
+    "file": "assets/AtAGlance-BX_SpKIj.js",
+    "name": "AtAGlance",
+    "src": "src/Pages/Corp/AtAGlance.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_AtAGlance.module-CeIVf5az.js",
+      "_Factions-CbWVVW3z.js",
+      "_IconStatusCard.helpers-Bgf-MXvL.js",
+      "_useCorporationId-BxS8ZVl4.js"
+    ]
+  },
+  "src/Pages/Corp/Bridges.tsx": {
+    "file": "assets/Bridges-DrS0Kq6v.js",
+    "name": "Bridges",
+    "src": "src/Pages/Corp/Bridges.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html"
+    ],
+    "css": [
+      "static/corptools/bs5/static/css/Bridges-GlhsH-12.css"
+    ]
+  },
+  "src/Pages/Corp/Dens.tsx": {
+    "file": "assets/Dens-C0F4t30U.js",
+    "name": "Dens",
+    "src": "src/Pages/Corp/Dens.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js"
+    ]
+  },
+  "src/Pages/Corp/MiningLedger.tsx": {
+    "file": "assets/MiningLedger-HoWv7_J0.js",
+    "name": "MiningLedger",
+    "src": "src/Pages/Corp/MiningLedger.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "index.html",
+      "_LedgerGraph-Ds_7ZRD8.js",
+      "_useCorporationId-BxS8ZVl4.js"
+    ]
+  },
+  "src/Pages/Corp/Pocos.tsx": {
+    "file": "assets/Pocos-CR1GIajP.js",
+    "name": "Pocos",
+    "src": "src/Pages/Corp/Pocos.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js"
+    ]
+  },
+  "src/Pages/Corp/SovereigntyHubs.tsx": {
+    "file": "assets/SovereigntyHubs-CjCCDRk6.js",
+    "name": "SovereigntyHubs",
+    "src": "src/Pages/Corp/SovereigntyHubs.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_NameObjectArrayFilterFn-DPgMr25c.js",
+      "_sovereigntyShared-n-rsKJRj.js"
+    ]
+  },
+  "src/Pages/Corp/SovereigntyMap.tsx": {
+    "file": "assets/SovereigntyMap-B54BfCpg.js",
+    "name": "SovereigntyMap",
+    "src": "src/Pages/Corp/SovereigntyMap.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "index.html",
+      "_SovereigntyMap-Du_izSZ9.js"
+    ]
+  },
+  "src/Pages/Corp/Starbases.tsx": {
+    "file": "assets/Starbases-w4yrQN53.js",
+    "name": "Starbases",
+    "src": "src/Pages/Corp/Starbases.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_AtAGlance.module-CeIVf5az.js",
+      "_ModalFields-CMkGU7wM.js",
+      "_TimeTill-CaHo8zPX.js"
+    ]
+  },
+  "src/Pages/Corp/Status.tsx": {
+    "file": "assets/Status-CQmkqTME.js",
+    "name": "Status",
+    "src": "src/Pages/Corp/Status.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_ReactTimeAgo-hBE_LzQr.js"
+    ]
+  },
+  "src/Pages/Corp/Structures.tsx": {
+    "file": "assets/Structures-BQ63LO6N.js",
+    "name": "Structures",
+    "src": "src/Pages/Corp/Structures.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TimeTill-CaHo8zPX.js",
+      "_NameObjectArrayFilterFn-DPgMr25c.js"
+    ],
+    "assets": [
       "static/corptools/bs5/static/img/tyrannis-DSq5_x0q.png",
       "static/corptools/bs5/static/img/3h-X6O4aMtx.png",
       "static/corptools/bs5/static/img/4h-DM7Dhiqa.png",
@@ -92,6 +1114,38 @@
       "static/corptools/bs5/static/img/3s-bnWOfmy9.png",
       "static/corptools/bs5/static/img/4s-wQRUJNgw.png",
       "static/corptools/bs5/static/img/5s-C_pFgY_F.png"
+    ]
+  },
+  "src/Pages/Corp/Wallet.tsx": {
+    "file": "assets/Wallet-BSd1H2HW.js",
+    "name": "Wallet",
+    "src": "src/Pages/Corp/Wallet.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.js",
+      "_@bootstrap-libs-B5HiZjWs.js",
+      "_@app-libs-KHrSZefo.js",
+      "_@lang-libs-ZFVNHz0n.js",
+      "_@react-libs-IHAnDI9S.js",
+      "index.html",
+      "_BaseTable-j340VzU5.js",
+      "_TableWrapper-S8oSkmJm.js",
+      "_dist-CF_-hDco.js",
+      "_LabeledSelect-D48owEfw.js",
+      "_IconStatusCard.helpers-Bgf-MXvL.js",
+      "_RefTypeLabel-D3eHLpTc.js",
+      "_useCorporationId-BxS8ZVl4.js"
+    ]
+  },
+  "src/Pages/Dash/SovereigntyMap.tsx": {
+    "file": "assets/SovereigntyMap-BlD5Ky5u.js",
+    "name": "SovereigntyMap",
+    "src": "src/Pages/Dash/SovereigntyMap.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_@app-libs-KHrSZefo.js",
+      "index.html",
+      "_SovereigntyMap-Du_izSZ9.js"
     ]
   },
   "src/assets/amarr_128.png": {

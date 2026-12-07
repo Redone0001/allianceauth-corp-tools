@@ -1,0 +1,2 @@
+import{N as e}from"./@bootstrap-libs-B5HiZjWs.js";import{T as t}from"./@app-libs-KHrSZefo.js";var n=t(),r=({checked:t})=>t?(0,n.jsx)(e,{variant:`success`,children:(0,n.jsx)(`i`,{className:`fa-solid fa-check`})}):(0,n.jsx)(e,{variant:`secondary`,children:(0,n.jsx)(`i`,{className:`fa-solid fa-xmark`})});export{r as t};
+//# sourceMappingURL=BooleanCheckbox-At4aTMq5.js.map

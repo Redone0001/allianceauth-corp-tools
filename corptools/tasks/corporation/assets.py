@@ -4,17 +4,18 @@ from typing import Union
 
 # Third Party
 from aiopenapi3 import HTTPError
-from celery import chain, shared_task
+from celery import shared_task
 from eve_sde.models import ItemType
 
 # Django
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F, Q
 from django.db.models.aggregates import Sum
 
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
+from esi.exceptions import ESIErrorLimitException
 
 # AA Example App
 from corptools.app_settings import CT_DB_BULK_CREATE_BATCH_SIZE
@@ -30,7 +31,7 @@ from corptools.models import (
 
 from ... import providers
 from ..locations import update_all_locations
-from ..utils import chunks
+from ..utils import chunks, enqueue_next_task, no_fail_chain
 from .utils import NoTokens, get_corp_token, update_corp_audit
 
 logger = get_extension_logger(__name__)
@@ -102,20 +103,25 @@ def corp_update_assets(corp_id, force_refresh: bool = False):
 
     try:
         corp_update_asset_names(corp_id)
+    except ESIErrorLimitException:
+        raise  # ESI-wide - let esi_error_retry pause everything
     except Exception as e:
         logger.error(e)
     try:
         update_corporation_blueprints(corp_id, force_refresh=force_refresh)
+    except ESIErrorLimitException:
+        raise  # ESI-wide - let esi_error_retry pause everything
     except Exception as e:
         logger.error(e)
 
-    que = []
-    que.append(fetch_coordiantes.si(corp_id, force_refresh=force_refresh))
-    que.append(run_ozone_levels.si(corp_id))
-    que.append(build_managed_asset_locations.si(
-        corp_id, force_refresh=force_refresh))
-    que.append(update_all_locations.si(corp_filter=[corp_id]))
-    chain(que).apply_async(priority=7)
+    enqueue_next_task([
+        fetch_coordiantes.si(
+            corp_id, force_refresh=force_refresh).set(priority=7),
+        run_ozone_levels.si(corp_id).set(priority=7),
+        build_managed_asset_locations.si(
+            corp_id, force_refresh=force_refresh).set(priority=7),
+        update_all_locations.si(corp_filter=[corp_id]).set(priority=7),
+    ])
 
     return f"Finished assets for: {audit_corp.corporation}"
 
@@ -175,7 +181,8 @@ def update_corporation_blueprints(corp_id, force_refresh: bool = False):
 
 
 @shared_task(bind=True)
-def build_managed_asset_locations(self, corp_id, force_refresh: bool = True):
+@no_fail_chain
+def build_managed_asset_locations(self, corp_id, force_refresh: bool = True, chain=[]):
     _corporation = CorporationAudit.objects.get(
         corporation__corporation_id=corp_id)
     logger.debug("Updating Corporate Hangar Locations for: %s" %
@@ -224,8 +231,9 @@ def build_managed_asset_locations(self, corp_id, force_refresh: bool = True):
         6
     ]
 
-    corp_hangars = {}
-    hangar_ids = []
+    hangar_sags = [f"CorpSAG{j}" for j in range(1, 8)]
+    hangar_for = {}  # (office item_id, CorpSAGn) -> managed location id
+    hangars = []
     for i in folders:
         system = None
         if i.location_name:
@@ -233,35 +241,48 @@ def build_managed_asset_locations(self, corp_id, force_refresh: bool = True):
             system = i.location_name.system
         else:
             names[i.item_id] = i.location_id
-        corp_hangars[i.item_id] = {}
-        for j in range(1, 8):
-
+        for j, sag in enumerate(hangar_sags, start=1):
             # Build the Managed Location for hangars
             id = -int(f"{i.item_id}{j}")
-            sag = f"CorpSAG{j}"
-            name = f"{names[i.item_id]} > {divisions.get(sag, sag)}"
-            hangar_ids.append(id)
-
-            # store for later?
-            corp_hangars[i.item_id][sag] = (id, name)
-
-            # update or create the location
-            EveLocation.objects.update_or_create(
+            hangar_for[(i.item_id, sag)] = id
+            hangars.append(EveLocation(
                 location_id=id,
-                defaults={
-                    "location_name": name,
-                    "managed": True,
-                    "managed_corp": _corporation,
-                    "system": system
-                }
-            )
+                location_name=f"{names[i.item_id]} > {divisions.get(sag, sag)}",
+                managed=True,
+                managed_corp=_corporation,
+                system=system
+            ))
+    hangar_ids = list(hangar_for.values())
 
-            # update all the assets.
-            CorpAsset.objects.filter(
-                corporation=_corporation,
-                location_id=i.item_id,
-                location_flag=sag
-            ).update(location_name_id=id)
+    # Upsert every hangar in one go rather than an update_or_create each.
+    # MySQL/MariaDB upsert on any unique key and refuse unique_fields, but the
+    # SQLite test DB requires it. location_id is the pk, so both hit the same row.
+    conflict_target = (
+        {"unique_fields": ["location_id"]}
+        if connection.features.supports_update_conflicts_with_target
+        else {}
+    )
+    EveLocation.objects.bulk_create(
+        hangars,
+        update_conflicts=True,
+        update_fields=["location_name", "managed",
+                       "managed_corp", "system", "last_update"],
+        batch_size=CT_DB_BULK_CREATE_BATCH_SIZE,
+        **conflict_target
+    )
+
+    # Point every asset sitting in an office hangar at its managed location.
+    hangar_assets = []
+    for asset in CorpAsset.objects.filter(
+        corporation=_corporation,
+        location_id__in=folders.values("item_id"),
+        location_flag__in=hangar_sags
+    ).only("id", "location_id", "location_flag", "location_name_id"):
+        asset.location_name_id = hangar_for[(
+            asset.location_id, asset.location_flag)]
+        hangar_assets.append(asset)
+    CorpAsset.objects.bulk_update(
+        hangar_assets, ["location_name"], batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
     # get Containers in office folders and assign the names
 
     containers = CorpAsset.objects.filter(
@@ -325,8 +346,9 @@ def build_managed_asset_locations(self, corp_id, force_refresh: bool = True):
         location_name_id=F("location_id"))
 
 
-@shared_task(bind=True, base=QueueOnce)
-def fetch_coordiantes(self, corp_id, force_refresh: bool = False):
+@shared_task(bind=True, base=QueueOnce, once={"graceful": True, "keys": ["corp_id"]})
+@no_fail_chain
+def fetch_coordiantes(self, corp_id, force_refresh: bool = False, chain=[]):
     _corporation = CorporationAudit.objects.get(
         corporation__corporation_id=corp_id
     )
@@ -444,16 +466,20 @@ def corp_update_asset_names(corp_id, force_refresh: bool = False):
 
         id_list = {i.item_id: i.name for i in assets_names}
 
+        named = []
         for asset in subset:
             if asset.item_id in id_list:
-                asset.name = id_list.get(asset.item_id)
-                asset.save()
+                asset.name = id_list[asset.item_id]
+                named.append(asset)
+        CorpAsset.objects.bulk_update(
+            named, ["name"], batch_size=CT_DB_BULK_CREATE_BATCH_SIZE)
 
     return f"CT: Finished corp asset names for: {audit_corp.corporation}"
 
 
-@shared_task(bind=True, base=QueueOnce)
-def run_ozone_levels(self, corp_id):
+@shared_task(bind=True, base=QueueOnce, once={"graceful": True, "keys": ["corp_id"]})
+@no_fail_chain
+def run_ozone_levels(self, corp_id, chain=[]):
     _corporation = CorporationAudit.objects.get(
         corporation__corporation_id=corp_id
     )
@@ -465,26 +491,22 @@ def run_ozone_levels(self, corp_id):
     )
 
     for structure in _structures:
+        # Sum() is None when the bridge holds no ozone at all - that's a level
+        # of 0, which used to fail the subtraction/insert and get swallowed,
+        # so an empty bridge was never recorded.
         _quantity = CorpAsset.objects.filter(
             corporation=_corporation,
             location_id=structure.structure_id,
             type_id=16273
         ).aggregate(
             ozone=Sum('quantity')
-        )['ozone']
-        _used = 0
+        )['ozone'] or 0
 
-        try:
-            last_ozone = BridgeOzoneLevel.objects.filter(
-                station_id=structure.structure_id
-            ).order_by('-date')[:1][0].quantity
-            delta = last_ozone - _quantity
-            _used = (delta if _quantity < last_ozone else 0)
-        except Exception:
-            pass
-        try:
-            BridgeOzoneLevel.objects.create(
-                station_id=structure.structure_id, quantity=_quantity, used=_used)
-        except Exception:
-            pass  # dont fail for now
+        last = BridgeOzoneLevel.objects.filter(
+            station_id=structure.structure_id
+        ).order_by('-date').first()
+        _used = max(last.quantity - _quantity, 0) if last else 0
+
+        BridgeOzoneLevel.objects.create(
+            station_id=structure.structure_id, quantity=_quantity, used=_used)
     return f"Finished Ozone for: {_corporation.corporation}"

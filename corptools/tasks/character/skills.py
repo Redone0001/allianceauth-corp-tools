@@ -18,7 +18,7 @@ logger = get_extension_logger(__name__)
 @shared_task(
     bind=True,
     base=QueueOnce,
-    once={"graceful": False, "keys": ["character_id"]},
+    once={"graceful": True, "keys": ["character_id"]},
     name="corptools.tasks.update_char_skill_list"
 )
 @no_fail_chain
@@ -30,7 +30,7 @@ def update_char_skill_list(self, character_id, force_refresh=False, chain=[]):
 @shared_task(
     bind=True,
     base=QueueOnce,
-    once={"graceful": False, "keys": ["character_id"]},
+    once={"graceful": True, "keys": ["character_id"]},
     name="corptools.tasks.update_char_skill_queue"
 )
 @no_fail_chain
@@ -42,10 +42,12 @@ def update_char_skill_queue(self, character_id, force_refresh=False, chain=[]):
 @shared_task(
     bind=True,
     base=QueueOnce,
-    once={"keys": ["user_id"]},
+    once={"graceful": True, "keys": ["user_id"]},
     name="corptools.tasks.cache_user_skill_list"
 )
 @no_fail_chain
 @esi_error_retry
 def cache_user_skill_list(self, user_id, force_refresh=False, chain=[]):
-    providers.skills.get_and_cache_user(user_id, force_rebuild=force_refresh)
+    # Only queued after a character's skills were refetched, so always
+    # rebuild - the cached entry can't know the skills changed under it.
+    providers.skills.get_and_cache_user(user_id, force_rebuild=True)

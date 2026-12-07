@@ -4,8 +4,9 @@ from unittest.mock import MagicMock, call, patch
 
 # Third Party
 from aiopenapi3.errors import RequestError
-from celery import shared_task
+from celery import shared_task, states
 from celery.exceptions import Retry
+from celery.result import EagerResult
 from celery_once import AlreadyQueued
 from httpx2 import RequestError as httpx2_RequestError
 
@@ -16,9 +17,15 @@ from django.test import TestCase
 from django.utils import timezone
 
 # Alliance Auth
-from esi.exceptions import ESIBucketLimitException, HTTPClientError, HTTPServerError
+from esi.exceptions import (
+    ESIBucketLimitException,
+    ESIErrorLimitException,
+    HTTPClientError,
+    HTTPServerError,
+)
 
 # AA Example App
+from corptools.esi_errors import error_budget_low
 from corptools.models import EveName
 from corptools.tasks.rate_limiting import TaskBucketLimitException, TaskRateLimitBucket
 from corptools.tasks.utils import (
@@ -113,6 +120,28 @@ class TestEnqueueNextTask(TestCase):
         self.assertEqual(mock_sig.kwargs["chain"], ["task2", "task3"])
 
     @patch("corptools.tasks.utils.signature")
+    def test_priority_defaults_to_6(self, mock_sig_cls):
+        mock_sig = MagicMock()
+        mock_sig.kwargs = {}
+        mock_sig.options = {}
+        mock_sig_cls.return_value = mock_sig
+
+        enqueue_next_task(["task1"], delay=5)
+
+        mock_sig.apply_async.assert_called_once_with(priority=6, countdown=5)
+
+    @patch("corptools.tasks.utils.signature")
+    def test_priority_set_on_signature_is_used(self, mock_sig_cls):
+        mock_sig = MagicMock()
+        mock_sig.kwargs = {}
+        mock_sig.options = {"priority": 8}
+        mock_sig_cls.return_value = mock_sig
+
+        enqueue_next_task(["task1"])
+
+        mock_sig.apply_async.assert_called_once_with(priority=8, countdown=1)
+
+    @patch("corptools.tasks.utils.signature")
     def test_skips_already_queued_and_enqueues_next(self, mock_sig_cls):
         sig1 = MagicMock()
         sig1.kwargs = {}
@@ -129,12 +158,40 @@ class TestEnqueueNextTask(TestCase):
         self.assertEqual(sig2.apply_async.call_count, 1)
 
     @patch("corptools.tasks.utils.signature")
+    def test_skips_graceful_rejected_and_enqueues_next(self, mock_sig_cls):
+        # QueueOnce(graceful=True) returns a REJECTED EagerResult instead of
+        # raising - that must not drop the rest of the chain.
+        sig1 = MagicMock()
+        sig1.kwargs = {}
+        sig1.apply_async.return_value = EagerResult(
+            None, None, states.REJECTED)
+
+        sig2 = MagicMock()
+        sig2.kwargs = {}
+
+        sig3 = MagicMock()
+        sig3.kwargs = {}
+
+        mock_sig_cls.side_effect = [sig1, sig2, sig3]
+
+        enqueue_next_task(["task1", "task2", "task3"])
+
+        self.assertEqual(sig1.apply_async.call_count, 1)
+        self.assertEqual(sig2.apply_async.call_count, 1)
+        self.assertEqual(sig2.kwargs["chain"], ["task3"])
+        sig3.apply_async.assert_not_called()
+
+    @patch("corptools.tasks.utils.signature")
     def test_empty_chain_does_nothing(self, mock_sig_cls):
         enqueue_next_task([])
         mock_sig_cls.assert_not_called()
 
 
 class TestEsiErrorRetry(TestCase):
+    def tearDown(self):
+        # test cache is a real redis shared across runs - don't leak the flag
+        clear_error_flag()
+
     def setUp(self):
         cache.clear()
 
@@ -177,6 +234,50 @@ class TestEsiErrorRetry(TestCase):
         with self.assertRaises(Retry):
             my_func(task)
         task.retry.assert_called_with(countdown=30)
+
+    @patch("corptools.tasks.utils.get_error_flag")
+    def test_error_flag_longer_than_a_minute_is_waited_out(self, mock_flag):
+        mock_flag.return_value = timezone.now() + datetime.timedelta(seconds=300)
+
+        @esi_error_retry
+        def my_func(self):
+            return "ok"
+
+        task = _mock_task()
+        with self.assertRaises(Retry):
+            my_func(task)
+        task.retry.assert_called_with(countdown=301)
+
+    def test_esi_error_limit_exception_sets_flag_for_reset_and_retries(self):
+        # django-esi raises ESIErrorLimitException for a real 420, not
+        # HTTPClientError - this used to skip the back-off entirely.
+        cache.clear()
+
+        @esi_error_retry
+        def my_func(self):
+            raise ESIErrorLimitException(reset=120)
+
+        task = _mock_task()
+        with self.assertRaises(Retry):
+            my_func(task)
+        task.retry.assert_called_with(countdown=121)
+        remaining = (get_error_flag() - timezone.now()).total_seconds()
+        self.assertGreater(remaining, 110)
+        # and the location/name tasks see it too
+        self.assertTrue(get_error_count_flag())
+
+    def test_esi_error_limit_exception_without_reset_backs_off_a_minute(self):
+        cache.clear()
+
+        @esi_error_retry
+        def my_func(self):
+            raise ESIErrorLimitException()
+
+        task = _mock_task()
+        with self.assertRaises(Retry):
+            my_func(task)
+        task.retry.assert_called_with(countdown=61)
+        self.assertTrue(get_error_count_flag())
 
     def test_http_420_sets_error_flag_and_retries(self):
         @esi_error_retry
@@ -275,6 +376,22 @@ class TestEsiErrorRetry(TestCase):
             countdown=90, kwargs={"force_refresh": True})
 
     @patch("corptools.tasks.utils.check_for_sde_updates")
+    def test_integrity_error_retry_keeps_chain_and_other_kwargs(self, mock_sde):
+        # retry(kwargs=) replaces the kwargs, so dropping `chain` here used
+        # to silently lose the rest of the character's update chain.
+        @esi_error_retry
+        def my_func(self, character_id, force_refresh=False, chain=[]):
+            raise IntegrityError("missing SDE row")
+
+        task = _mock_task(retries=0)
+        with self.assertRaises(Retry):
+            my_func(task, 1234, force_refresh=False, chain=["t2", "t3"])
+        task.retry.assert_called_with(
+            countdown=90,
+            kwargs={"force_refresh": True, "chain": ["t2", "t3"]}
+        )
+
+    @patch("corptools.tasks.utils.check_for_sde_updates")
     def test_integrity_error_reraises_when_retry_limit_reached(self, mock_sde):
         @esi_error_retry
         def my_func(self):
@@ -356,8 +473,9 @@ class TestRateLimitedTask(TestCase):
         result = my_task(task, 42)
         self.assertEqual(result, "done-42")
 
+    @patch("corptools.tasks.utils.random", return_value=0)
     @patch("corptools.tasks.utils.rate_limiter")
-    def test_rate_limited_decrements_retries_and_calls_task_retry(self, mock_limiter):
+    def test_rate_limited_decrements_retries_and_calls_task_retry(self, mock_limiter, _mock_random):
         bucket = TaskRateLimitBucket("key", 10, 60)
         mock_limiter.check_bucket.side_effect = TaskBucketLimitException(
             bucket, reset=15)
@@ -373,8 +491,9 @@ class TestRateLimitedTask(TestCase):
         self.assertEqual(task.request.retries, 2)  # decremented by 1
         task.retry.assert_called_once_with(countdown=15)
 
+    @patch("corptools.tasks.utils.random", return_value=0)
     @patch("corptools.tasks.utils.rate_limiter")
-    def test_rate_limited_uses_reset_from_exception(self, mock_limiter):
+    def test_rate_limited_uses_reset_from_exception(self, mock_limiter, _mock_random):
         bucket = TaskRateLimitBucket("key", 5, 30)
         mock_limiter.check_bucket.side_effect = TaskBucketLimitException(
             bucket, reset=7)
@@ -386,6 +505,55 @@ class TestRateLimitedTask(TestCase):
         task = _mock_celery_task()
         my_task(task)
         task.retry.assert_called_once_with(countdown=7)
+
+    @patch("corptools.tasks.utils.random", return_value=1)
+    @patch("corptools.tasks.utils.rate_limiter")
+    def test_repeat_hits_back_off_exponentially_up_to_the_window(self, mock_limiter, _mock_random):
+        # 10/m -> one slot every 6s. Waiting tasks must not all retry on
+        # the same reset, or they wake together and only one gets through.
+        cache.clear()
+        bucket = TaskRateLimitBucket("key", 10, 60)
+        mock_limiter.check_bucket.side_effect = TaskBucketLimitException(
+            bucket, reset=2)
+
+        @rate_limited_task(rate="10/m")
+        def my_task(self):
+            return "done"
+
+        task = _mock_celery_task()
+        task.request.id = "task-a"
+        countdowns = []
+        for _ in range(5):
+            my_task(task)
+            countdowns.append(task.retry.call_args.kwargs["countdown"])
+
+        # reset + spread, spread = 6s * 2^hits capped at the 60s window
+        self.assertEqual(countdowns, [2 + 12, 2 + 24, 2 + 48, 2 + 60, 2 + 60])
+
+    @patch("corptools.tasks.utils.random", return_value=1)
+    @patch("corptools.tasks.utils.rate_limiter")
+    def test_backoff_is_tracked_per_task(self, mock_limiter, _mock_random):
+        cache.clear()
+        bucket = TaskRateLimitBucket("key", 10, 60)
+        mock_limiter.check_bucket.side_effect = TaskBucketLimitException(
+            bucket, reset=2)
+
+        @rate_limited_task(rate="10/m")
+        def my_task(self):
+            return "done"
+
+        busy = _mock_celery_task()
+        busy.request.id = "task-busy"
+        for _ in range(3):
+            my_task(busy)
+
+        fresh = _mock_celery_task()
+        fresh.request.id = "task-fresh"
+        my_task(fresh)
+
+        # a task hitting the limit for the first time isn't penalised by
+        # another task's backoff
+        self.assertEqual(fresh.retry.call_args.kwargs["countdown"], 2 + 12)
 
     @patch("corptools.tasks.utils.rate_limiter")
     def test_keys_none_uses_full_task_signature_for_bucket_key(self, mock_limiter):
@@ -451,3 +619,25 @@ class TestEsiErrorRetryIntegrityErrorRealTask(TestCase):
         # Every retry call should have included force_refresh=True in kwargs.
         for c in mock_sde.apply_async.call_args_list:
             self.assertEqual(c, call(priority=1))
+
+
+class TestErrorBudgetLow(TestCase):
+    def tearDown(self):
+        # test cache is a real redis shared across runs - don't leak the flag
+        clear_error_flag()
+
+    def test_low_remaining_is_low(self):
+        self.assertTrue(error_budget_low({"x-esi-error-limit-remain": "10"}))
+
+    def test_healthy_remaining_is_not_low(self):
+        self.assertFalse(error_budget_low({"x-esi-error-limit-remain": "80"}))
+
+    def test_missing_or_garbage_header_is_not_low(self):
+        self.assertFalse(error_budget_low({}))
+        self.assertFalse(error_budget_low(None))
+        self.assertFalse(error_budget_low({"x-esi-error-limit-remain": "?"}))
+
+    def test_esi_420_flag_is_seen_by_location_and_name_tasks(self):
+        cache.clear()
+        set_error_flag(60)
+        self.assertTrue(get_error_count_flag())
