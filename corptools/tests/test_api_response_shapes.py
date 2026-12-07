@@ -919,7 +919,11 @@ class TestFitCheckShapes(ApiShapeTestCase):
                     "doctrines": {"fit": {
                         # SP: 250 * multiplier * sqrt(32)^(level - 1)
                         "_meta": {"total_sp": 250 + 16000 + 250,
-                                  "trained_sp": 250 + 2829},
+                                  "trained_sp": 250 + 2829,
+                                  "categories": [],
+                                  "required_skills": {"Gunnery": 1,
+                                                      "Minmatar Frigate": 3,
+                                                      "Small Projectile Turret": 1}},
                         # what's missing, at the level needed
                         "Minmatar Frigate": 3,
                         "Small Projectile Turret": 1,

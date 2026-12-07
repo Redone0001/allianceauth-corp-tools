@@ -176,6 +176,6 @@ class TestSkillCheckQueryCounts(CorptoolsTestCase):
 
         with CaptureQueriesContext(connection) as ctx:
             self.assertTrue(skill_filter.process_filter(self.user1))
-        # the filter's 2 lists + the user's characters + the doctrines.
+        # The filter's 2 lists + user's characters + doctrines + categories.
         # Was 8: every .count() re-queried the lists, plus a User lookup.
-        self.assertEqual(len(ctx.captured_queries), 4)
+        self.assertEqual(len(ctx.captured_queries), 5)

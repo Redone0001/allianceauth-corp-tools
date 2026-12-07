@@ -1,5 +1,6 @@
 # Standard Library
 import datetime
+from types import SimpleNamespace
 from unittest.mock import patch
 
 # Third Party
@@ -98,10 +99,16 @@ class TestSkillListCategories(CorptoolsTestCase):
 
 
 class TestSkillListCache(CorptoolsTestCase):
+    @staticmethod
+    def _skill_list(name, categories, requirements="{}"):
+        return SimpleNamespace(
+            name=name, skill_list=requirements,
+            get_category_names=lambda: list(categories))
+
     def test_skill_list_hash_handles_duplicate_names_with_blank_categories(self):
         result = SkillListCache()._get_skill_list_hash([
-            ("Tackle", ()),
-            ("Tackle", ("Fleet",)),
+            self._skill_list("Tackle", ()),
+            self._skill_list("Tackle", ("Fleet",)),
         ])
 
         self.assertIsInstance(result, str)
@@ -110,10 +117,10 @@ class TestSkillListCache(CorptoolsTestCase):
         cache = SkillListCache()
 
         first = cache._get_skill_list_hash([
-            ("Tackle", ("Fleet", "PvP"), '{"Afterburner": 1}'),
+            self._skill_list("Tackle", ("Fleet", "PvP"), '{"Afterburner": 1}'),
         ])
         second = cache._get_skill_list_hash([
-            ("Tackle", ("Fleet", "PvP"), '{"Afterburner": 2}'),
+            self._skill_list("Tackle", ("Fleet", "PvP"), '{"Afterburner": 2}'),
         ])
 
         self.assertNotEqual(first, second)
@@ -122,10 +129,10 @@ class TestSkillListCache(CorptoolsTestCase):
         cache = SkillListCache()
 
         first = cache._get_skill_list_hash([
-            ("Tackle", ("Fleet",), '{"Afterburner": 1}'),
+            self._skill_list("Tackle", ("Fleet",), '{"Afterburner": 1}'),
         ])
         second = cache._get_skill_list_hash([
-            ("Tackle", ("Fleet", "PvP"), '{"Afterburner": 1}'),
+            self._skill_list("Tackle", ("Fleet", "PvP"), '{"Afterburner": 1}'),
         ])
 
         self.assertNotEqual(first, second)
