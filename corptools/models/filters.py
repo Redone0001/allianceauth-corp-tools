@@ -1,7 +1,8 @@
 # Standard Library
 import datetime
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
+from fractions import Fraction
 
 # Third Party
 from eve_sde.models import (
@@ -15,8 +16,10 @@ from eve_sde.models import (
 )
 
 # Django
+from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Max, Min, Sum
 from django.utils import timezone
@@ -29,6 +32,7 @@ from allianceauth.authentication.models import CharacterOwnership
 from allianceauth.eveonline.models import EveAllianceInfo, EveCorporationInfo
 
 from .. import app_settings, providers
+from ..constants.assets import LOCATION_FLAG_CHOICES
 from ..constants.wallet import PVE_GLANCE_STATS
 from .assets import CharacterAsset
 from .audits import CharacterLocation, EveLocation, check_date
@@ -609,6 +613,173 @@ class AssetsFilter(FilterBase):
             else:
                 output[u.id] = {"message": "",
                                 "check": False != self.reversed_logic}
+        return output
+
+
+class DoctrineFitFilter(FilterBase):
+    class Meta:
+        verbose_name = "Smart Filter: Doctrine Fitting"
+        verbose_name_plural = verbose_name
+
+    # Store IDs so migrations also work on installations without Fittings.
+    doctrine_id = models.PositiveBigIntegerField(
+        blank=True,
+        null=True,
+        verbose_name="doctrine",
+        help_text="Accept any fitting in this doctrine.",
+    )
+    fitting_id = models.PositiveBigIntegerField(
+        blank=True,
+        null=True,
+        verbose_name="fitting",
+        help_text="Check a specific fitting.",
+    )
+    minimum_compliance = models.PositiveSmallIntegerField(
+        default=50,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        verbose_name="minimum compliance (%)",
+        help_text="Required percentage of selected fitted items and of each required cargo or drone quantity.",
+    )
+    check_high_slots = models.BooleanField(default=True)
+    check_mid_slots = models.BooleanField(default=True)
+    check_low_slots = models.BooleanField(default=True)
+    check_rig_slots = models.BooleanField(default=False)
+    check_subsystems = models.BooleanField(default=False)
+    check_drone_bay = models.BooleanField(default=False)
+    check_cargo = models.BooleanField(
+        default=False,
+        help_text="Count items carried in the ship's cargo holds, including specialized holds and fleet hangars.",
+    )
+
+    def clean(self):
+        super().clean()
+        if bool(self.doctrine_id) == bool(self.fitting_id):
+            raise ValidationError(_("Choose either a doctrine or a fitting."))
+        if not self._selected_flags():
+            raise ValidationError(_("Select at least one fitting section to check."))
+
+    def _selected_flags(self):
+        flags = {}
+        for enabled, prefix in (
+            (self.check_high_slots, "HiSlot"),
+            (self.check_mid_slots, "MedSlot"),
+            (self.check_low_slots, "LoSlot"),
+            (self.check_rig_slots, "RigSlot"),
+            (self.check_subsystems, "SubSystemSlot"),
+        ):
+            if enabled:
+                flags.update((f"{prefix}{slot}", prefix) for slot in range(8))
+        if self.check_drone_bay:
+            flags["DroneBay"] = "DroneBay"
+        if self.check_cargo:
+            cargo_flags = {
+                "Cargo", "FleetHangar", "ShipHangar", "BoosterBay", "CorpseBay",
+                "ExpeditionHold", "FrigateEscapeBay", "MoonMaterialBay",
+                "QuafeBay", "StructureDeedBay", "SubSystemBay",
+            }
+            cargo_flags.update(
+                flag for flag in LOCATION_FLAG_CHOICES if flag.startswith("Specialized")
+            )
+            flags.update((flag, "Cargo") for flag in cargo_flags)
+        return flags
+
+    def _fitting_requirements(self, flags):
+        if not flags or bool(self.doctrine_id) == bool(self.fitting_id):
+            return {}
+        fitting_items = apps.get_model("fittings", "FittingItem").objects.filter(
+            flag__in=flags, quantity__gt=0,
+        )
+        if self.doctrine_id:
+            fitting_items = fitting_items.filter(fit__doctrines=self.doctrine_id)
+        else:
+            fitting_items = fitting_items.filter(fit_id=self.fitting_id)
+
+        requirements = defaultdict(dict)
+        for hull_type, fit_id, flag, type_id, quantity in fitting_items.values_list(
+            "fit__ship_type_type_id", "fit_id", "flag", "type_id", "quantity",
+        ):
+            fit_items = requirements[hull_type].setdefault(fit_id, Counter())
+            fit_items[flags[flag], type_id] += quantity
+        return requirements
+
+    @staticmethod
+    def _compliance(required, actual):
+        required_modules = matched_modules = 0
+        compliance = Fraction(1)
+        for (section, type_id), quantity in required.items():
+            matched = min(quantity, actual[section, type_id])
+            if section in ("Cargo", "DroneBay"):
+                compliance = min(compliance, Fraction(matched, quantity))
+            else:
+                required_modules += quantity
+                matched_modules += matched
+        if required_modules:
+            compliance = min(compliance, Fraction(matched_modules, required_modules))
+        return compliance
+
+    def process_filter(self, user: User):
+        return self.audit_filter([user])[user.pk]["check"]
+
+    def audit_filter(self, users):
+        output = {user.pk: {"message": "", "check": False} for user in users}
+        if not output:
+            return output
+        if not apps.is_installed("fittings") or not app_settings.CT_CHAR_ASSETS_MODULE:
+            for result in output.values():
+                result["message"] = _("Fittings and character assets must be enabled.")
+            return output
+
+        flags = self._selected_flags()
+        requirements = self._fitting_requirements(flags)
+        if not requirements:
+            for result in output.values():
+                result["message"] = _("No fitting has items in the selected sections.")
+            return output
+
+        user_field = "character__character__character_ownership__user_id"
+        assets = CharacterAsset.objects.filter(**{f"{user_field}__in": output})
+        is_hull = models.Q(singleton=True, type_id__in=requirements)
+        hull_ids = assets.filter(is_hull).values("item_id")
+        required_types = {
+            type_id
+            for fits in requirements.values()
+            for items in fits.values()
+            for _, type_id in items
+        }
+        is_content = models.Q(
+            location_id__in=hull_ids,
+            location_flag__in=flags,
+            type_id__in=required_types,
+            quantity__gt=0,
+        )
+        # Read both the hulls and their contents from the same asset snapshot.
+        assets = assets.filter(is_hull | is_content).values_list(
+            user_field, "character_id", "item_id", "location_id",
+            "location_flag", "type_id", "quantity", "singleton",
+        )
+        hulls = []
+        contents = defaultdict(Counter)
+        for user_id, character_id, item_id, location_id, flag, type_id, quantity, singleton in assets.iterator():
+            if singleton and type_id in requirements:
+                hulls.append((user_id, character_id, item_id, type_id))
+            if flag in flags and type_id in required_types and quantity > 0:
+                contents[character_id, location_id][flags[flag], type_id] += quantity
+
+        minimum = Fraction(self.minimum_compliance, 100)
+        best_scores = {}
+        empty_contents = Counter()
+        for user_id, character_id, item_id, hull_type in hulls:
+            actual = contents.get((character_id, item_id), empty_contents)
+            for required in requirements[hull_type].values():
+                score = self._compliance(required, actual)
+                if user_id not in best_scores or score > best_scores[user_id]:
+                    best_scores[user_id] = score
+                    output[user_id] = {
+                        "message": f"{int(score * 100)}%",
+                        "check": score >= minimum,
+                    }
+        for user_id in output.keys() - best_scores.keys():
+            output[user_id]["message"] = _("No assembled ship matches a fitting's hull type.")
         return output
 
 

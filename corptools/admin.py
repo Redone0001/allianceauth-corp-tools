@@ -583,6 +583,47 @@ class UpdateSectionFilterAdmin(admin.ModelAdmin):
     list_display = ['__str__', 'sections', 'reversed_logic']
 
 
+class DoctrineFitFilterForm(forms.ModelForm):
+    doctrine_id = forms.ModelChoiceField(
+        queryset=None,
+        label=_("Doctrine"),
+        help_text=_("Accept any fitting in this doctrine."),
+        required=False,
+    )
+    fitting_id = forms.ModelChoiceField(
+        queryset=None,
+        label=_("Fitting"),
+        help_text=_("Check a specific fitting."),
+        required=False,
+    )
+
+    class Meta:
+        model = models.DoctrineFitFilter
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        doctrine = apps.get_model("fittings", "Doctrine")
+        fitting = apps.get_model("fittings", "Fitting")
+        self.fields["doctrine_id"].queryset = doctrine.objects.order_by("name", "pk")
+        self.fields["fitting_id"].queryset = fitting.objects.select_related("ship_type").order_by(
+            "ship_type__name", "name", "pk",
+        )
+
+    def clean_doctrine_id(self):
+        doctrine = self.cleaned_data["doctrine_id"]
+        return doctrine.pk if doctrine else None
+
+    def clean_fitting_id(self):
+        fitting = self.cleaned_data["fitting_id"]
+        return fitting.pk if fitting else None
+
+
+class DoctrineFitFilterAdmin(admin.ModelAdmin):
+    form = DoctrineFitFilterForm
+    list_display = ["name", "minimum_compliance", "check_cargo"]
+
+
 if apps.is_installed('securegroups'):
     admin.site.register(models.FullyLoadedFilter)
     admin.site.register(models.UpdateSectionFilter, UpdateSectionFilterAdmin)
@@ -592,6 +633,8 @@ if apps.is_installed('securegroups'):
         admin.site.register(models.PVEIskFilter, PVEIskFilterAdmin)
     if app_settings.CT_CHAR_ASSETS_MODULE:
         admin.site.register(models.AssetsFilter, assetFilterAdmin)
+        if apps.is_installed('fittings'):
+            admin.site.register(models.DoctrineFitFilter, DoctrineFitFilterAdmin)
     if app_settings.CT_CHAR_MINING_MODULE:
         admin.site.register(models.MiningFilter, MiningFilterAdmin)
     if app_settings.CT_CHAR_LOCATIONS_MODULE:

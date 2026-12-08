@@ -105,6 +105,26 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Doctrine fitting smart filter
+
+With Secure Groups, Fittings, and Corp Tools character assets enabled, add a
+**Smart Filter: Doctrine Fitting** in Django admin and attach it to a smart group.
+Select one fitting or a doctrine to accept any of its fittings. The filter uses
+the latest imported character assets across the user's linked characters and
+reports the best compliance found on a single assembled ship of the required hull.
+
+Select the fitting sections to check. High, mid, and low slots are enabled by
+default. Rigs, subsystems, cargo, and the drone bay are optional. At 50%
+compliance, at least half the required items in the selected slot groups must be
+fitted. They can occupy any slot number in their required group.
+
+Each required cargo or drone type in the selected bays must also meet the same
+quantity threshold. For example, a fit calling for 101 rounds and five drones
+requires at least 51 rounds across the ship's cargo holds and three matching
+drones in its drone bay. The reported score is the lowest of the fitted item
+match rate and each cargo or drone fulfillment rate, rounded down to a whole
+percentage.
+
 ### Adjusting Automatic Updates
 
 This will show how to setup/modify daily updates.
