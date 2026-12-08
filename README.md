@@ -105,6 +105,16 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Combined smart filters
+
+In Django admin, add a **Smart Filter: Combined Filters** and select existing
+Secure Groups filters. Each group can require **All of (AND)** or **Any of
+(OR)**. Use **Add group** to nest rules in the same editor.
+
+To configure `(X OR Y) AND Z`, set the outer group to **All of (AND)**, add a
+nested **Any of (OR)** group containing X and Y, and add Z directly to the outer
+group. Save the combined filter and attach it to the smart group.
+
 ### Doctrine fitting smart filter
 
 With Secure Groups, Fittings, and Corp Tools character assets enabled, add a

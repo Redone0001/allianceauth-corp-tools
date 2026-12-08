@@ -4,6 +4,7 @@ from .clones import *
 from .contracts import *
 from .eve_models import *
 from .filters import *
+from .combined_filters import CombinedFilter
 from .Industry import *
 from .interactions import *
 from .mining import *

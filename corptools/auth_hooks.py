@@ -115,6 +115,7 @@ def filters():
     # Hey nerd, if you create a filter BEFORE its registered here. It wont appear until you edit and save it.
     return [
         models.AssetsFilter,
+        models.CombinedFilter,
         models.DoctrineFitFilter,
         models.LastLoginfilter,
         models.FullyLoadedFilter,

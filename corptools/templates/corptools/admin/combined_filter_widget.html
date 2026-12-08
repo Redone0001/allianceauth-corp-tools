@@ -1,0 +1,11 @@
+{% load i18n l10n %}
+<div class="ct-combined-filter" data-combined-filter>
+    {% include "django/forms/widgets/textarea.html" %}
+    <template data-filter-options>
+        <select aria-label="{% translate 'Smart filter' %}">
+            <option value="">{% translate 'Select a smart filter' %}</option>
+            {% for value, label in widget.choices %}<option value="{{ value|unlocalize }}">{{ label }}</option>{% endfor %}
+        </select>
+    </template>
+    <div data-filter-editor hidden></div>
+</div>

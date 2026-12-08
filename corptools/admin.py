@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy as _, ngettext
 
 from . import app_settings, models
 from .constants.assets import LOCATION_FLAG_CHOICES
+from .models.combined_filters import get_bound_filters
 
 admin.site.register(models.CharacterAudit)
 admin.site.register(models.CorporationAudit)
@@ -624,7 +625,37 @@ class DoctrineFitFilterAdmin(admin.ModelAdmin):
     list_display = ["name", "minimum_compliance", "check_cargo"]
 
 
+class CombinedFilterWidget(forms.Textarea):
+    template_name = "corptools/admin/combined_filter_widget.html"
+
+    class Media:
+        css = {"all": ("corptools/admin/combined_filter.css",)}
+        js = ("corptools/admin/combined_filter.js",)
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        choices = [(binding_id, str(filter_object)) for binding_id, filter_object in get_bound_filters().items()]
+        context["widget"]["choices"] = sorted(choices, key=lambda choice: choice[1].casefold())
+        return context
+
+
+class CombinedFilterForm(forms.ModelForm):
+    class Meta:
+        model = models.CombinedFilter
+        fields = "__all__"
+        widgets = {"expression": CombinedFilterWidget}
+        help_texts = {
+            "expression": _("Add filters or nested groups. AND requires all entries to pass. OR requires any entry to pass."),
+        }
+
+
+class CombinedFilterAdmin(admin.ModelAdmin):
+    form = CombinedFilterForm
+    list_display = ["name", "description"]
+
+
 if apps.is_installed('securegroups'):
+    admin.site.register(models.CombinedFilter, CombinedFilterAdmin)
     admin.site.register(models.FullyLoadedFilter)
     admin.site.register(models.UpdateSectionFilter, UpdateSectionFilterAdmin)
     admin.site.register(models.TimeInCorpFilter, TimeInCorpFilterAdmin)

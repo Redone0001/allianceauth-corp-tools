@@ -1,0 +1,17 @@
+.ct-combined-filter .ct-filter-group {
+    border-inline-start: 2px solid var(--hairline-color, #ccc);
+    padding-inline-start: 0.75rem;
+    margin-block: 0.5rem;
+}
+
+.ct-combined-filter .ct-filter-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
+}
+
+.ct-combined-filter select {
+    max-width: 100%;
+}
