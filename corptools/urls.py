@@ -2,13 +2,14 @@
 from django.urls import include, path, re_path
 
 from . import views
+from .access_log import audit_api_urls
 from .api import api
 
 app_name = 'corptools'
 
 urlpatterns = [
     # path('', views.corptools_menu, name='view'),
-    re_path(r'^api/', api.urls),
+    re_path(r'^api/', audit_api_urls(api.urls)),
     path(
         'r/',
         views.react_menu_v4,

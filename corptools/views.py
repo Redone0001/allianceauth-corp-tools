@@ -33,6 +33,7 @@ from esi.decorators import _check_callback, token_required
 from esi.views import sso_redirect
 
 from . import __version__, app_settings
+from .access_log import log_audit_page
 from .api.corporation import dashboards
 from .api.helpers import format_hours_as_duration
 from .forms import UploadForm
@@ -488,11 +489,13 @@ def react_menu_v4(request):
 
 
 @login_required
+@log_audit_page
 def react_corp_beta(request):
     return render(request, 'corptools/base_bs5.html', context={"version": __version__, "app_name": "corptools/bs5", "page_title": "Audit"})
 
 
 @login_required
+@log_audit_page
 def react_dash(request):
     # Just the SPA shell, same as react_corp_beta - the actual permission
     # gate (a low, broadly-held bar, not the corp-manager perms corp/ uses)
@@ -501,6 +504,7 @@ def react_dash(request):
 
 
 @login_required
+@log_audit_page
 def react_main(request, character_id):
     try:
         return render(request, 'corptools/base_bs5.html', context={"version": __version__, "app_name": "corptools/bs5", "page_title": "Audit"})

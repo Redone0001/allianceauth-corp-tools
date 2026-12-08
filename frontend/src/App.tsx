@@ -14,6 +14,7 @@ import { initReactI18next, useTranslation } from "react-i18next";
 import Backend from "i18next-http-backend";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { ErrorLoader } from "./Components/Loaders/loaders";
+import AuditPageAccess from "./Components/Helpers/AuditPageAccess";
 import PageErrorBoundary from "./Components/Helpers/PageErrorBoundary";
 import DashAudit from "./Pages/Dash/Audit";
 
@@ -101,6 +102,7 @@ function App() {
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
         <Router>
+          <AuditPageAccess />
           <NuqsAdapter>
             {/* Last resort for errors outside a page, e.g. in a menu */}
             <PageErrorBoundary>

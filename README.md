@@ -151,6 +151,17 @@ Reviewers can use **Pending applicants only** in the Account List to find applic
 
 Note: Configure the "Holding Corps" in the `Corptools Configuration` Admin Model. via the auth admin interface.
 
+## Audit access log
+
+Corp Tools logs signed-in visits to Member Audit, Corporation Audit, and the Sovereignty Dashboard, including navigation between tabs. It also logs successful audit data API reads. Page requests can appear even when the data request is denied.
+
+The `extensions.corptools.access_log` logger writes one `INFO` entry per request with the Auth user ID, username, and URL path. Alliance Auth normally writes these to its rotating `log/extensions.log` file. The entries omit query strings and request and response bodies.
+
+```text
+event=audit_page user_id=42 username='Reviewer' path='/audit/r/0/account/skills'
+event=audit_api user_id=42 username='Reviewer' path='/audit/api/account/0/skills'
+```
+
 ## Settings
 
 ### Modules
