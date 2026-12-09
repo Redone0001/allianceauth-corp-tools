@@ -1,0 +1,42 @@
+{% load i18n %}
+
+{% if audit_links %}
+    <template id="corptools-group-request-audit" data-label="{% translate 'Audit' %}">
+        {% for request_id, character_id in audit_links.items %}
+            <a class="btn btn-outline-primary btn-sm"
+               data-request-id="{{ request_id }}"
+               href="{% url 'corptools:reactmain' character_id %}account/overview"
+               target="_blank" rel="noopener">{% translate "Audit" %}</a>
+        {% endfor %}
+    </template>
+
+    <script>
+        (() => {
+            const template = document.getElementById('corptools-group-request-audit');
+            const links = new Map(Array.from(template.content.querySelectorAll('a'),
+                link => [link.dataset.requestId, link]));
+
+            // Add the column before Auth initializes DataTables. Appending it
+            // preserves the indexes used by the existing Group and Corporation filters.
+            for (const table of document.querySelectorAll('#table-add, #table-rem')) {
+                const rows = Array.from(table.tBodies[0].rows);
+                const buttons = rows.map(row => links.get(row.querySelector('.join-accept, .leave-accept')?.id));
+                if (!buttons.some(Boolean)) {
+                    continue;
+                }
+
+                const header = document.createElement('th');
+                header.scope = 'col';
+                header.textContent = template.dataset.label;
+                table.tHead.rows[0].append(header);
+
+                rows.forEach((row, index) => {
+                    const cell = row.insertCell();
+                    if (buttons[index]) {
+                        cell.append(buttons[index]);
+                    }
+                });
+            }
+        })();
+    </script>
+{% endif %}

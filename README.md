@@ -165,7 +165,7 @@ All permissions are filtered by main character, if a person has neutral alts loa
 
 Grant `corptools.view_pending_group_applicants` alongside `corptools.view_characteraudit` to give reviewers read-only Member Audit access to applicants with a pending join request for a group they lead. Grant the permissions to a user, an Auth group, or an Auth state. Alliance Auth recognizes direct **Group Leaders** and members of **Group Leader Groups**, including membership assigned by a state-based Auto Groups rule. Set the leader assignments on the group that receives the join requests.
 
-Reviewers can use **Pending applicants only** in the Account List to find applicants and view their registered characters. The additional access expires as soon as the last qualifying request is approved, rejected, or withdrawn.
+Reviewers can use **Pending applicants only** in the Account List to find applicants and view their registered characters. The **Audit** column in **Group Management** opens the requester's main character audit in a new tab when the reviewer has access. The additional access expires as soon as the last qualifying request is approved, rejected, or withdrawn.
 
 ### Corporation
 
@@ -249,6 +249,7 @@ this is to be able to lookup location names.
 | `CORPTOOLS_GUEST_HR_STATES`  | `["Guest"]`                                          | Configurable list of states considered valid for `guest_hr` permission to see.                                                                               |
 | `CT_PAGINATION_SIZE`         | 30000                                                | Max items per page of data in the UI                                                                                                                         |
 | `CT_USERS_CAN_FORCE_REFRESH` | False                                                | Set to `True` to force cache invalidation on a regular user requesting updates from the UI. Superusers will always cache invalidate on requesting an update. |
+| `CT_GROUP_MANAGEMENT_AUDIT_LINKS` | True                                           | Set to `False` in `local.py` to hide the Audit column on the Group Management request tables.                                                                 |
 
 ## Contributing
 

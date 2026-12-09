@@ -1,6 +1,8 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission
+from django.test import override_settings
+from django.urls import reverse
 
 from allianceauth.authentication.models import State
 from allianceauth.groupmanagement.models import GroupRequest
@@ -30,6 +32,33 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
         response = self.client.get("/audit/api/account/list")
         self.assertEqual(response.status_code, 200)
         return {row["main"]["character_id"]: row for row in response.json()}
+
+    def test_group_management_links_to_visible_main_characters(self):
+        self.char5.character_id = 123456789
+        self.char5.save(update_fields=["character_id"])
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+        GroupRequest.objects.create(group=self.recruitment, user=self.user1, leave_request=True)
+        GroupRequest.objects.create(group=self.recruitment, user=self.user2, leave_request=True)
+        GroupRequest.objects.create(group=self.recruitment, user=self.user4)
+
+        response = self.client.get(reverse("groupmanagement:management"))
+
+        self.assertContains(response, 'id="corptools-group-request-audit"')
+        self.assertContains(response, f'href="/audit/r/{self.char5.character_id}/account/overview"')
+        self.assertContains(response, f'href="/audit/r/{self.char1.character_id}/account/overview"')
+        self.assertNotContains(response, f'href="/audit/r/{self.char3.character_id}/account/overview"')
+        self.assertNotContains(response, 'href="/audit/r/0/account/overview"')
+
+    @override_settings(CT_GROUP_MANAGEMENT_AUDIT_LINKS=False)
+    def test_group_management_uses_regular_view_when_links_are_disabled(self):
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+
+        response = self.client.get(reverse("groupmanagement:management"))
+
+        self.assertContains(response, 'id="table-add"')
+        self.assertNotContains(response, 'id="corptools-group-request-audit"')
 
     def test_direct_leader_can_list_and_read_applicant_and_linked_alt(self):
         self.user1.user_permissions.add(self.view_audit, self.view_applicants)

@@ -1,0 +1,7 @@
+{% extends "groupmanagement/index.html" %}
+{% load group_request_audit %}
+
+{% block extra_javascript %}
+    {% group_request_audit_links %}
+    {{ block.super }}
+{% endblock extra_javascript %}
