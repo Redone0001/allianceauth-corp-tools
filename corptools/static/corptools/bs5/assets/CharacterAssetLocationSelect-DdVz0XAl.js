@@ -1,2 +1,0 @@
-import{T as e,a as t}from"./@app-libs-KHrSZefo.js";import{r as n}from"./@react-libs-IHAnDI9S.js";import{zt as r}from"./index-DkqTayHn.js";import{n as i}from"./LabeledSelect-D48owEfw.js";var a=e(),o=i,s=({characterID:e,setLocation:i})=>{let{isLoading:s,data:c}=t({queryKey:[`asset_loc`,e],queryFn:()=>r(e)});return(0,a.jsx)(n,{isLoading:s,styles:o,options:c,onChange:e=>e&&i(Number(e.value))})};export{s as t};
-//# sourceMappingURL=CharacterAssetLocationSelect-DdVz0XAl.js.map

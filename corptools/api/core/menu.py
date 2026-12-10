@@ -9,6 +9,7 @@ from django.utils.translation import gettext as _
 
 from ... import app_settings
 from .. import schema
+from ..helpers import has_corp_manager_permission
 
 
 class MenuApiEndpoints:
@@ -76,10 +77,7 @@ class MenuApiEndpoints:
                     "name": _("Wallet"),
                     "link": "account/wallet"
                 })
-                if (request.user.has_perm("corptools.global_corp_manager")
-                    or request.user.has_perm("corptools.state_corp_manager")
-                    or request.user.has_perm("corptools.alliance_corp_manager")
-                        or request.user.has_perm("corptools.own_corp_manager")):
+                if has_corp_manager_permission(request.user):
                     _finance["links"].append({
                         "name": _("Wallet Activity"),
                         "link": "account/walletactivity"
@@ -198,13 +196,7 @@ class MenuApiEndpoints:
             # Same manager-tier set every corp/* endpoint's permission gate
             # checks (own/alliance/state/global_corp_manager, show_if_director
             # via CorporationAudit.objects.visible_to()).
-            manager_tier = (
-                user.has_perm("corptools.own_corp_manager")
-                or user.has_perm("corptools.alliance_corp_manager")
-                or user.has_perm("corptools.state_corp_manager")
-                or user.has_perm("corptools.global_corp_manager")
-                or user.has_perm("corptools.show_if_director")
-            )
+            manager_tier = has_corp_manager_permission(user)
             has_structures = manager_tier or user.has_perm(
                 "corptools.holding_corp_structures")
             has_wallets = manager_tier or user.has_perm(

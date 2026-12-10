@@ -20,7 +20,8 @@ class CharacterGroupApiEndpoints:
             err, main, characters = resolve_character(request, character_id)
             if err:
                 return err, None, None
-            owner_id = main.character_ownership.user_id
+            ownership = getattr(main, "character_ownership", None)
+            owner_id = ownership.user_id if ownership else None
             if write and owner_id != request.user.pk:
                 return (403, _("Only the account owner can edit groups.")), None, None
             return None, owner_id, characters

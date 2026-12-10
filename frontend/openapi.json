@@ -1310,8 +1310,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response",
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorDetail"
                 }
               }
             }
@@ -1713,6 +1712,16 @@
                 "schema": {
                   "title": "Response",
                   "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
                 }
               }
             }
@@ -7103,6 +7112,17 @@
             ],
             "title": "Character"
           },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
           "id": {
             "anyOf": [
               {
@@ -8310,6 +8330,17 @@
         },
         "required": ["corporation_id", "corporation_name"],
         "title": "Corporation",
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": ["detail"],
+        "title": "ErrorDetail",
         "type": "object"
       },
       "Message": {

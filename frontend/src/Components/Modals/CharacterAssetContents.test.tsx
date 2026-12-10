@@ -56,4 +56,13 @@ describe("CharacterAssetModal", () => {
     expect(await screen.findByText("Widget")).toBeInTheDocument();
     expect(screen.getAllByText("Tritanium").length).toBeGreaterThan(0);
   });
+
+  it("keeps the modal open with an error when access is denied", async () => {
+    vi.mocked(loadAssetContents).mockRejectedValue(new Error("Permission Denied"));
+    renderModal();
+    fireEvent.click(screen.getByText("Show Contents"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Error loading data");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
 });

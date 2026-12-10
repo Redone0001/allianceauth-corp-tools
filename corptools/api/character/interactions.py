@@ -4,6 +4,9 @@ from typing import List
 # Third Party
 from ninja import NinjaAPI
 
+# Django
+from django.shortcuts import get_object_or_404
+
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
 
@@ -117,18 +120,22 @@ class InteractionApiEndpoints:
 
         @api.get(
             "account/{character_id}/mail/{mail_id}",
-            response={200: schema.MailBody, 403: str},
+            response={200: schema.MailBody, 403: str, 404: schema.ErrorDetail},
             tags=self.tags
         )
         def get_mail_message_request(request, character_id: int, mail_id: int):
-            err, _, _ = resolve_character(request, character_id)
+            err, _, characters = resolve_character(request, character_id)
             if err:
                 return err
             if character_id == 0:
                 character_id = request.user.profile.main_character.character_id
 
-            msg = models.MailMessage.objects.get(
-                character__character__character_id=character_id, mail_id=mail_id)
+            msg = get_object_or_404(
+                models.MailMessage,
+                character__character__in=characters,
+                character__character__character_id=character_id,
+                mail_id=mail_id,
+            )
 
             # Loading an authorized message can fill its local cache on demand.
             if not msg.body:

@@ -133,9 +133,9 @@ class TestStructureShapes(ApiShapeTestCase):
         self.fuel = item_type(4051, "Caldari Fuel Block")
         self.ore = item_type(1230, "Veldspar")
 
-    def corp_asset(self, item_id, type_name, flag, location_id, qty=1):
+    def corp_asset(self, item_id, type_name, flag, location_id, qty=1, corporation=None):
         return ct.CorpAsset.objects.create(
-            corporation=self.cp1, singleton=True, item_id=item_id,
+            corporation=corporation or self.cp1, singleton=True, item_id=item_id,
             location_flag=flag, location_id=location_id,
             location_type="item", quantity=qty, type_id=type_name.id,
             type_name=type_name)
@@ -259,6 +259,11 @@ class TestStructureShapes(ApiShapeTestCase):
         # 0m, 5km (3-4-5) and 500km from the tower
         for asset, x, z in ((tower, 0, 0), (near, 3000, 4000), (far, 500000, 0)):
             ct.AssetCoordiante.objects.create(item=asset, x=x, y=0, z=z)
+        other_corp = self.corp_asset(952, self.module, "AutoFit", self.jita.id, corporation=self.cp2)
+        ct.AssetCoordiante.objects.create(item=other_corp, x=3000, y=0, z=4000)
+        self.user1.is_superuser = False
+        self.user1.save(update_fields=["is_superuser"])
+        self.user1.user_permissions.add(self.own_corp_manager)
 
         data = self.get_json("/audit/api/corp/starbase/900")
         self.assertEqual(data["fuel"], [
@@ -313,6 +318,10 @@ class TestStructureShapes(ApiShapeTestCase):
         self.corp_asset(5, self.fuel, "StructureFuel", sid, qty=20)
         self.corp_asset(6, self.ore, "Cargo", sid, qty=7)
         self.corp_asset(7, self.ore, "CorpSAG1", sid)  # not shown
+        self.corp_asset(8, self.module, "Cargo", sid, corporation=self.cp2)
+        self.user1.is_superuser = False
+        self.user1.save(update_fields=["is_superuser"])
+        self.user1.user_permissions.add(self.own_corp_manager)
         # slot counts from the SDE override the defaults
         for attr_id, value in ((12, 6.0), (2056, 5.0)):
             attr = sde.DogmaAttribute.objects.create(
@@ -390,6 +399,10 @@ class TestDashboardShapes(ApiShapeTestCase):
                   fuel_days=10)
         self.gate(1002, self.b, "8QT-H4 » 1DQ1-A - Highway", online=False)
         self.gate(1003, self.c, "PDE-U3 » 4-HWWF - Spur", fuel_days=3)
+        ct.CorpAsset.objects.create(
+            corporation=self.cp2, singleton=False, item_id=3001,
+            location_flag="StructureFuel", location_id=1001,
+            location_type="item", quantity=25, type_id=16273)
 
         self.assertEqual(self.get_json("/audit/api/dashboard/gates"), [
             {
@@ -1034,9 +1047,22 @@ class TestFuelShapes(ApiShapeTestCase):
             location_flag="StructureFuel", location_id=1002,
             location_type="item", quantity=1000, type_id=gas.id,
             type_name=gas)
+        ct.CorpAsset.objects.create(
+            corporation=self.cp2, singleton=False, item_id=9002,
+            location_flag="StructureFuel", location_id=1002,
+            location_type="item", quantity=500, type_id=gas.id,
+            type_name=gas)
+        for corp, item_id, qty in ((self.cp1, 9003, 10), (self.cp2, 9004, 75)):
+            ct.CorpAsset.objects.create(
+                corporation=corp, singleton=False, item_id=item_id,
+                location_flag="MoonMaterialBay", location_id=1002,
+                location_type="item", quantity=qty, type_id=gas.id, type_name=gas,
+            )
 
         with patch("django.utils.timezone.now", return_value=now):
             data = self.get_json("/audit/api/corp/structures/fuel")
+            drill, = self.get_json("/audit/api/dashboard/metenox")
+        self.assertEqual(drill["contents"][0]["quantity"], 10)
 
         place = {
             "location": {"id": system.id, "name": "1DQ1-A"},

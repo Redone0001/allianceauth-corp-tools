@@ -15,11 +15,13 @@ Classes:
 """
 
 # Django
+from eve_sde.models import ItemType
+
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 # AA Example App
-from corptools.models import Contract, CorporateContract, EveName
+from corptools.models import Contract, CorporateContract, EveName, Skill, SkillList
 
 from . import CorptoolsTestCase
 
@@ -82,6 +84,33 @@ class TestCharacterApiHttpPermissions(CorptoolsTestCase):
         resp = self.client.get(_STATUS_URL.format(cid=self.char4.character_id))
         self.assertEqual(resp.status_code, 200)
 
+    def test_corp_hr_can_read_groups_and_doctrines_for_an_unlinked_character(self):
+        self.user2.user_permissions.add(self.view_module, self.view_corp_permission)
+        self.client.force_login(self.user2)
+        skill = ItemType.objects.create(id=3300, name="Gunnery")
+        Skill.objects.create(
+            character=self.ca4, skill_id=skill.id, skill_name=skill,
+            trained_skill_level=1, active_skill_level=1, skillpoints_in_skill=250,
+        )
+        SkillList.objects.create(name="Public", skill_list='{"Gunnery": 1}')
+        SkillList.objects.create(name="Hidden", skill_list='{"Gunnery": 1}', show_on_audit=False)
+        account = f"/audit/api/account/{self.char4.character_id}"
+
+        groups = self.client.get(f"{account}/groups")
+        self.assertEqual(groups.status_code, 200)
+        self.assertFalse(groups.json()["can_edit"])
+        self.assertEqual(groups.json()["groups"], [])
+        self.assertEqual(
+            self.client.post(f"{account}/groups", {"name": "New"}, content_type="application/json").status_code,
+            403,
+        )
+
+        doctrines = self.client.get(f"{account}/doctrines")
+        self.assertEqual(doctrines.status_code, 200)
+        row, = doctrines.json()
+        self.assertEqual(set(row["doctrines"]), {"Public"})
+        self.assertEqual(row["skills"]["Gunnery"]["trained_level"], 1)
+
     def test_corp_hr_different_corp_returns_403(self):
         # user2 (char3, corp2) + corp_hr cannot see char1 (corp1)
         self.user2.user_permissions.add(self.view_module)
@@ -109,6 +138,16 @@ class TestCorpApiHttpPermissions(CorptoolsTestCase):
     # Two representative endpoints with different holding-perm suffixes.
     _STRUCTURES_URL = "/audit/api/corp/structures"
     _WALLETTYPES_URL = "/audit/api/corporation/wallettypes"
+
+    def test_asset_endpoints_return_403_without_asset_access(self):
+        self.client.force_login(self.user1)
+        assets = f"/audit/api/corporation/{self.corp1.corporation_id}/asset"
+        for path in (
+            f"{assets}/locations", f"{assets}/0/list", f"{assets}/0/groups",
+            "/audit/api/corporation/asset/1/contents",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 403)
 
     # ------------------------------------------------------------------
     # structures endpoint
@@ -350,6 +389,10 @@ class TestShowIfDirectorAcrossEndpoints(CorptoolsTestCase):
         resp = self.client.get(
             f"/audit/api/account/{self.char7.character_id}/wallet/activity")
         self.assertEqual(resp.status_code, 200)
+        menu = self.client.get("/audit/api/account/menu").json()
+        self.assertIn("account/walletactivity", {
+            link["link"] for category in menu for link in category.get("links") or []
+        })
 
 
 # ---------------------------------------------------------------------------

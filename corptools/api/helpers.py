@@ -64,10 +64,23 @@ def pending_group_join_requests(user):
     return GroupRequest.objects.filter(leave_request=False, group__in=groups)
 
 
+def has_corp_manager_permission(user):
+    return any(user.has_perm(permission) for permission in (
+        "corptools.global_corp_manager",
+        "corptools.state_corp_manager",
+        "corptools.alliance_corp_manager",
+        "corptools.own_corp_manager",
+        "corptools.show_if_director",
+    ))
+
+
 def get_main_character(request, character_id):
-    main_char = EveCharacter.objects\
-        .select_related('character_ownership', 'character_ownership__user__profile', 'character_ownership__user__profile__main_character', )\
-        .get(character_id=character_id)
+    try:
+        main_char = EveCharacter.objects.select_related(
+            "character_ownership__user__profile__main_character",
+        ).get(character_id=character_id)
+    except EveCharacter.DoesNotExist:
+        return False, None
     try:
         main_char = main_char.character_ownership.user.profile.main_character
     except ObjectDoesNotExist:

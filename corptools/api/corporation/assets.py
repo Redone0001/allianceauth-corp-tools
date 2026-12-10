@@ -43,7 +43,7 @@ class AssetsApiEndpoints:
             if not perms:
                 logging.error(
                     f"Permission Denied for {request.user} to view wallets!")
-                return 403, "Permission Denied!"
+                return 403, {"message": "Permission Denied!"}
 
             asset_locs = models.CorpAsset.get_visible(request.user).filter(
                 corporation__corporation__corporation_id=corporation_id,
@@ -89,7 +89,7 @@ class AssetsApiEndpoints:
             if not perms:
                 logging.error(
                     f"Permission Denied for {request.user} to view wallets!")
-                return 403, "Permission Denied!"
+                return 403, {"message": "Permission Denied!"}
 
             expandable_cats = [2, 6, 29, 65]
 
@@ -240,7 +240,7 @@ class AssetsApiEndpoints:
             if not perms:
                 logging.error(
                     f"Permission Denied for {request.user} to view Assets!")
-                return 403, "Permission Denied!"
+                return 403, {"message": "Permission Denied!"}
 
             assets = models.CorpAsset.get_visible(
                 request.user
@@ -291,7 +291,7 @@ class AssetsApiEndpoints:
             if not perms:
                 logging.error(
                     f"Permission Denied for {request.user} to view wallets!")
-                return 403, "Permission Denied!"
+                return 403, {"message": "Permission Denied!"}
 
             capital_groups = [30, 547, 659, 1538, 485, 902, 513, 883, 77283]
             subcap_cat = [6]

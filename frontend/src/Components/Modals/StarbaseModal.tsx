@@ -19,9 +19,11 @@ function StarbaseModal({
   setShowModal: (show: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     queryKey: ["starbase", starbase.starbase_id],
     queryFn: () => loadStarbaseFit(starbase.starbase_id ? Number(starbase.starbase_id) : 0),
+    enabled: showModal,
+    throwOnError: false,
   });
   return (
     <Modal
@@ -54,8 +56,17 @@ function StarbaseModal({
           <StrToFields strValue={starbase?.fuel_bay_view} text={t("Fuel View Permissions:")} />
         </table>
 
-        <StarbaseModalFuelTable data={data?.fuel} isFetching={isFetching} header={t("Fuel Bays")} />
-        <StarbaseModalTable data={data?.space} isFetching={isFetching} header={t("Fitting")} />
+        {isFetching ? (
+          <p role="status">{t("Loading From API...")}</p>
+        ) : isError ? (
+          <p role="alert">{t("Error loading data")}</p>
+        ) : (
+          <>
+            <StarbaseModalFuelTable data={data?.fuel} isFetching={false} header={t("Fuel Bays")} />
+            <StarbaseModalTable data={data?.space} isFetching={false} header={t("Fitting")} />
+            {!data?.fuel.length && !data?.space.length && <p>{t("No contents found.")}</p>}
+          </>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button className="w-100" onClick={() => setShowModal(false)}>

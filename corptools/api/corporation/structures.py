@@ -174,8 +174,10 @@ class StructureApiEndpoints:
 
                 if s.type_id == 81826:
                     fuels = models.CorpAsset.objects.filter(
+                        corporation_id=s.corporation_id,
                         type_id__in=flex_fuel_types,
-                        location_id=s.structure_id
+                        location_id=s.structure_id,
+                        location_flag="StructureFuel",
                     ).select_related(
                         'type_name'
                     )
@@ -269,15 +271,17 @@ class StructureApiEndpoints:
                 | request.user.has_perm('corptools.holding_corp_structures')
             )
             structure = models.Structure.get_visible(request.user).filter(
-                structure_id=structure_id)
+                structure_id=structure_id).first()
 
-            if not perms or not structure.exists():
+            if not perms or structure is None:
                 logging.error(
                     f"Permission Denied for {request.user} to view structures!")
                 return 403, "Permission Denied!"
 
             output = {}
-            assets = models.CorpAsset.objects.filter(location_id=structure_id)
+            assets = models.CorpAsset.objects.filter(
+                corporation_id=structure.corporation_id, location_id=structure_id,
+            ).select_related("type_name")
             accepted_flags = [
                 "Cargo",
                 "StructureFuel",
@@ -308,7 +312,7 @@ class StructureApiEndpoints:
                         })
 
             _dogma = TypeDogma.objects.filter(
-                item_type_id=structure.first().type_id,
+                item_type_id=structure.type_id,
                 dogma_attribute_id__in=[12, 13, 14, 1137, 2216, 2056]
             )
             slots = {"low": 8, "med": 8, "high": 8, "rig": 3,
@@ -531,15 +535,18 @@ class StructureApiEndpoints:
                 # What's anchored nearby needs the tower's position, which
                 # only the assets have - none until they've synced.
                 assets_in_space = []
-                parent = models.CorpAsset.objects.filter(
+                corp_assets = models.CorpAsset.objects.filter(corporation_id=starbase.corporation_id)
+                parent = corp_assets.filter(
                     item_id=starbase_id,
                     coordinate__isnull=False
                 ).first()
 
                 if parent:
                     logger.warning(f"Tower - {parent.type_name.name}")
-                    distances = models.CorpAsset.objects.filter(
-                        coordinate__isnull=False
+                    distances = corp_assets.filter(
+                        location_id=parent.location_id, coordinate__isnull=False,
+                    ).select_related(
+                        "type_name",
                     ).annotate(
                         distance=Sqrt(
                             Power(

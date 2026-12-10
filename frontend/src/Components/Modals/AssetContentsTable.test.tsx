@@ -31,9 +31,14 @@ describe("AssetContentsTable", () => {
     expect(screen.getByText("Cargo Hold")).toBeInTheDocument();
   });
 
-  it("renders nothing when data is empty", () => {
+  it("reports an empty result without showing a table", () => {
     const { container } = renderTable([], false, "Contents");
-    expect(screen.queryByText("Contents")).not.toBeInTheDocument();
+    expect(screen.getByText("No contents found.")).toBeInTheDocument();
     expect(container.querySelector("table")).not.toBeInTheDocument();
+  });
+
+  it("shows when the contents request is still in progress", () => {
+    renderTable([], true, "Contents");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading From API...");
   });
 });

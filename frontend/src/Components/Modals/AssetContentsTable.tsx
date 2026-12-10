@@ -18,10 +18,12 @@ function AssetContentsTable({
   data,
   header = "",
   isFetching,
+  hasError = false,
 }: {
   data?: AssetContentItem[];
   header?: string;
   isFetching: boolean;
+  hasError?: boolean;
 }) {
   const { t } = useTranslation();
   const columnHelper = createColumnHelper<AssetContentItem>();
@@ -59,11 +61,15 @@ function AssetContentsTable({
 
   return (
     <ErrorBoundary>
-      {(data?.length ?? 0) > 0 && (
-        <>
-          <h6 className={styles.strikeOut}>{header}</h6>
-          <TableWrapper {...{ data, columns }} isFetching={isFetching} />
-        </>
+      {header && <h6 className={styles.strikeOut}>{header}</h6>}
+      {isFetching ? (
+        <p role="status">{t("Loading From API...")}</p>
+      ) : hasError ? (
+        <p role="alert">{t("Error loading data")}</p>
+      ) : data?.length ? (
+        <TableWrapper {...{ data, columns }} isFetching={false} />
+      ) : (
+        <p>{t("No contents found.")}</p>
       )}
     </ErrorBoundary>
   );

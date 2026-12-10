@@ -56,4 +56,16 @@ describe("MailModal", () => {
 
     expect(await screen.findByText("Mail body unavailable.")).toBeInTheDocument();
   });
+
+  it("preserves text formatting and HTTPS links while removing remote embeds", async () => {
+    vi.mocked(getMailBody).mockResolvedValue({
+      body: '<b>Welcome</b> <a href="https://example.com/">Guide</a>' +
+        '<img src="https://example.com/logo.png" alt="Remote logo">',
+    });
+    renderModal(mail);
+
+    expect(await screen.findByText("Welcome", { selector: "b" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "https://example.com/");
+    expect(screen.queryByRole("img", { name: "Remote logo" })).not.toBeInTheDocument();
+  });
 });

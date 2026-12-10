@@ -1,13 +1,16 @@
 from unittest.mock import patch
 
+from eve_sde.models import ItemType
+
 from django.contrib.auth.models import Group, Permission
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from allianceauth.authentication.models import State
 from allianceauth.groupmanagement.models import GroupRequest
 
-from corptools.models import MailMessage
+from corptools.models import Contract, ContractItem, EveName, MailMessage
 
 from . import CorptoolsTestCase
 
@@ -94,6 +97,26 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
         self.other_group.authgroup.group_leaders.add(self.user1)
         self.assertEqual(self.client.get(f"{self.account_url}/status").status_code, 403)
         self.assertNotIn(self.char5.character_id, self.listed_accounts())
+
+    def test_member_audit_reads_follow_applicant_scope(self):
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+        GroupRequest.objects.create(group=self.other_group, user=self.user2)
+
+        for path in (
+            "pubdata", "groups", "asset/locations", "asset/0/list", "asset/0/groups",
+            "asset/123/contents", "activitymap/assets", "clones", "roles", "skills",
+            "skillqueues", "skillgraph", "doctrines", "wallet", "contracts", "market",
+            "loyalty", "mining", "contacts", "notifications", "mail",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(f"{self.account_url}/{path}").status_code, 200)
+                self.assertEqual(
+                    self.client.get(f"/audit/api/account/{self.char3.character_id}/{path}").status_code,
+                    403,
+                )
+
+        self.assertEqual(self.client.get(f"{self.account_url}/wallet/activity").status_code, 403)
 
     def test_membership_in_leader_group_scopes_group_granted_permissions(self):
         reviewers = Group.objects.create(name="Recruitment reviewers")
@@ -193,3 +216,32 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
         self.pending.delete()
         response = self.client.post(path, "[Rifter, Test]", content_type="text/plain")
         self.assertEqual(response.status_code, 403)
+
+    def test_reviewer_can_read_contract_items_for_linked_alt(self):
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+        issuer = EveName.objects.create(eve_id=77, name="Issuer", category="character")
+        contract = Contract.objects.create(
+            id=Contract.build_pk(self.ca7.pk, 123), character=self.ca7, contract_id=123,
+            acceptor_id=0, acceptor_name=issuer, assignee_id=0, assignee_name=issuer,
+            issuer_id=issuer.pk, issuer_name=issuer,
+            issuer_corporation_id=issuer.pk, issuer_corporation_name=issuer,
+            date_expired=timezone.now(), date_issued=timezone.now(), for_corporation=False,
+            status="outstanding", contract_type="item_exchange", availability="private", title="",
+        )
+        ContractItem.objects.create(
+            contract=contract, type_name=ItemType.objects.create(id=42, name="Contract item"),
+            quantity=1, record_id=1, is_included=True, is_singleton=False,
+        )
+
+        response = self.client.get(f"{self.account_url}/contracts")
+        self.assertEqual(response.status_code, 200)
+        item, = response.json()
+        self.assertEqual(item["character_id"], self.char7.character_id)
+        self.assertEqual(item["availbility"], "private")
+        self.assertEqual(item["items"][0]["type_name"], "Contract item")
+
+        refresh_url = f"/audit/api/account/{item['character_id']}/contract/{contract.contract_id}/items/refresh"
+        self.assertEqual(self.client.post(refresh_url).status_code, 403)
+        self.pending.delete()
+        self.assertEqual(self.client.get(f"{self.account_url}/contracts").status_code, 403)

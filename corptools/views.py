@@ -691,8 +691,10 @@ def fuel_levels(request):
 
         if s.type_id == 81826:
             fuels = CorpAsset.objects.filter(
+                corporation_id=s.corporation_id,
                 type_id__in=flex_fuel_types,
-                location_id=s.structure_id
+                location_id=s.structure_id,
+                location_flag="StructureFuel",
             ).select_related(
                 'type_name'
             )

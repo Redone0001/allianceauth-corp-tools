@@ -71,14 +71,15 @@ class SkillApiEndpoints:
             tags=self.tags
         )
         def get_character_skillgraph(request, character_id: int):
-            if character_id == 0:
-                character_id = request.user.profile.main_character.character_id
-            err, main, _ = resolve_character(request, character_id)
+            err, _, characters = resolve_character(request, character_id)
             if err:
                 return err
+            if character_id == 0:
+                character_id = request.user.profile.main_character.character_id
 
             skills = models.Skill.objects.filter(
-                character__character__character_id=character_id
+                character__character__in=characters,
+                character__character__character_id=character_id,
                 # character__character__character_id__in=list(
                 #     characters.order_by(
                 #         "-characteraudit__skilltotals__total_sp"
@@ -257,10 +258,6 @@ class SkillApiEndpoints:
             if err:
                 return err
 
-            skilllists = providers.skills.get_and_cache_user(
-                main.character_ownership.user_id)
-            visibles = set(models.SkillList.objects.filter(
-                show_on_audit=True).values_list("name", flat=True))
             output = {}
             for c in characters:
                 output[c.character_id] = {
@@ -270,12 +267,23 @@ class SkillApiEndpoints:
                     "queue": {},
                 }
 
-            for k, s in skilllists['skills_list'].items():
-                for k, d in s["doctrines"].items():
-                    # filter out hidden items
-                    if k in visibles:
-                        output[s['character_id']]["doctrines"][k] = d
-                output[s['character_id']]["skills"] = s["skills"]
-                output[s['character_id']]["queue"] = s.get("queue", {})
+            visible_lists = models.SkillList.objects.filter(show_on_audit=True)
+            ownership = getattr(main, "character_ownership", None)
+            if ownership:
+                checks = providers.skills.get_and_cache_user(ownership.user_id)["skills_list"]
+            else:
+                checks = providers.skills.check_skill_lists(
+                    visible_lists.prefetch_related("categories"), output.keys(),
+                )
+            visible_names = set(visible_lists.values_list("name", flat=True))
+            for check in checks.values():
+                character = output.get(check["character_id"])
+                if character is not None:
+                    character["doctrines"] = {
+                        name: results for name, results in check["doctrines"].items()
+                        if name in visible_names
+                    }
+                    character["skills"] = check["skills"]
+                    character["queue"] = check.get("queue", {})
 
             return list(output.values())

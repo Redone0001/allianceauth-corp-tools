@@ -4,6 +4,7 @@ import { DateToFields, StrToFields } from "../Modals/ModalFields";
 import { MailListItem } from "./MailTypes";
 import { Badge, Button, Modal } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
+import DOMPurify from "dompurify";
 
 function MailModal({
   msg_data,
@@ -20,9 +21,21 @@ function MailModal({
     queryKey: ["mailBody", msg_data?.character_id, msg_data?.mail_id],
     queryFn: () => getMailBody(msg_data!.character_id, msg_data!.mail_id!),
     // nothing to fetch until a mail with an id is picked
-    enabled: msg_data?.mail_id != null,
+    enabled: shown && msg_data?.mail_id != null,
     throwOnError: false, // handled below
   });
+  const body = shown && !isFetching && !error && data?.body
+    ? DOMPurify.sanitize(data.body, {
+        ALLOWED_TAGS: [
+          "a", "b", "blockquote", "br", "div", "em", "font", "i",
+          "li", "ol", "p", "s", "span", "strong", "u", "ul",
+        ],
+        ALLOWED_ATTR: ["href"],
+        ALLOWED_URI_REGEXP: /^https?:\/\//i,
+        ALLOW_ARIA_ATTR: false,
+        ALLOW_DATA_ATTR: false,
+      })
+    : "";
 
   return (
     <Modal
@@ -66,10 +79,15 @@ function MailModal({
           <StrToFields strValue={msg_data?.subject} text={t("Subject:")} />
         </div>
         <hr />
-        {error && <p>{t("Error from API")}</p>}
-        {isFetching && <p>{t("Loading From API...")}</p>}
-        {data?.body && <p dangerouslySetInnerHTML={{ __html: data.body }}></p>}
-        {!isFetching && !error && !data?.body && <p>{t("Mail body unavailable.")}</p>}
+        {isFetching ? (
+          <p role="status">{t("Loading From API...")}</p>
+        ) : error ? (
+          <p role="alert">{t("Error from API")}</p>
+        ) : body ? (
+          <div className="text-break" dangerouslySetInnerHTML={{ __html: body }} />
+        ) : (
+          <p>{t("Mail body unavailable.")}</p>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button onClick={() => setShown(false)}>{t("Close")}</Button>

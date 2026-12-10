@@ -21,17 +21,20 @@ function CharacterContractModal({
 }) {
   const { t } = useTranslation();
 
-  const { mutate: repullItems, isPending } = useMutation({
-    mutationFn: (contractId: number) => postContractItemsRefresh(characterID, contractId),
+  const { mutate: repullItems, isPending, isError, data: refresh, reset } = useMutation({
+    mutationFn: (contractId: number) =>
+      postContractItemsRefresh(data?.character_id ?? characterID, contractId),
   });
+  const close = () => {
+    reset();
+    setShown(false);
+  };
 
   return (
     <Modal
       show={shown}
       size="lg"
-      onHide={() => {
-        setShown(false);
-      }}
+      onHide={close}
     >
       <Modal.Header closeButton>
         <Modal.Title>{t("Contract Detail")}</Modal.Title>
@@ -82,6 +85,9 @@ function CharacterContractModal({
             </Button>
           </div>
         )}
+        {canRefresh && isError && <p role="alert">{t("Unable to request contract items.")}</p>}
+        {canRefresh && refresh && <p role="status">{t(refresh.message)}</p>}
+        {data && !data.items?.length && <p>{t("No contract items are available.")}</p>}
 
         <CharacterContractModalTable
           data={data?.items?.filter((item) => item.is_included)}
@@ -93,7 +99,7 @@ function CharacterContractModal({
         />
       </Modal.Body>
       <Modal.Footer>
-        <Button className="w-100" onClick={() => setShown(false)}>
+        <Button className="w-100" onClick={close}>
           {t("Close")}
         </Button>
       </Modal.Footer>

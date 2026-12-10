@@ -3,6 +3,7 @@ from typing import List
 
 # Third Party
 from ninja import NinjaAPI
+from ninja.errors import HttpError
 from ninja.pagination import paginate
 
 # Django
@@ -15,6 +16,7 @@ from corptools.api import schema
 from corptools.api.helpers import (
     Paginator,
     get_ref_type_lookup,
+    has_corp_manager_permission,
     resolve_character,
 )
 
@@ -27,14 +29,16 @@ class FinancesApiEndpoints:
 
         @api.get(
             "account/{character_id}/wallet",
-            response={200: List[schema.CharacterWalletEvent], 403: str},
+            response={200: List[schema.CharacterWalletEvent], 403: schema.ErrorDetail},
             tags=self.tags
         )
         @paginate(Paginator)
         def get_character_wallet(request, character_id: int, **kwargs):
             err, main, characters = resolve_character(request, character_id)
             if err:
-                return err
+                # The paginator expects rows and would try to paginate the denial tuple.
+                status, message = err
+                raise HttpError(status, str(message))
 
             character_list = list(
                 characters.values_list("character_id", flat=True))
@@ -203,11 +207,7 @@ class FinancesApiEndpoints:
             tags=self.tags
         )
         def get_character_wallet_activity(request, character_id: int):
-            if not (request.user.has_perm("corptools.global_corp_manager")
-                    or request.user.has_perm("corptools.state_corp_manager")
-                    or request.user.has_perm("corptools.alliance_corp_manager")
-                    or request.user.has_perm("corptools.own_corp_manager")
-                    or request.user.has_perm("corptools.show_if_director")):
+            if not has_corp_manager_permission(request.user):
                 return 403, _("Permission Denied")
 
             err, main, characters = resolve_character(request, character_id)
@@ -308,12 +308,13 @@ class FinancesApiEndpoints:
                     })
                 _c = {
                     "character": c.character.character.character_name,
+                    "character_id": c.character.character.character_id,
                     "acceptor": c.acceptor_name.name if c.acceptor_id else None,
                     "assignee": c.assignee_name.name if c.assignee_id else None,
                     "contract": c.contract_id,
                     "issuer": c.issuer_name.name if c.issuer_id else None,
                     "issuer_corporation": c.issuer_corporation_name.name if c.issuer_corporation_id else None,
-                    "days_to_complete": c.days_to_complete,
+                    "days_to_complete": c.days_to_complete or 0,
                     "collateral": c.collateral or 0,
                     "buyout": c.buyout or 0,
                     "price": c.price or 0,
@@ -328,7 +329,7 @@ class FinancesApiEndpoints:
                     "date_issued": c.date_issued,
                     "status": c.status,
                     "contract_type": c.contract_type,
-                    "availability": c.availability,
+                    "availbility": c.availability,
                     "title": c.title,
                     "items": _i,
                     "own_account": own_account

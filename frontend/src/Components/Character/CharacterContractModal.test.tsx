@@ -41,15 +41,16 @@ const baseContract: components["schemas"]["CharacterContract"] = {
 };
 
 describe("CharacterContractModal repull items button", () => {
-  it("calls postContractItemsRefresh with the character and contract id", async () => {
+  it("requests items for the character on the contract row", async () => {
     vi.mocked(postContractItemsRefresh).mockResolvedValue({ message: "Requested Update!" });
-    renderModal(baseContract);
+    renderModal({ ...baseContract, character_id: 43 });
 
     fireEvent.click(screen.getByRole("button", { name: /Repull Items/i }));
 
     await waitFor(() => {
-      expect(postContractItemsRefresh).toHaveBeenCalledWith(42, 555);
+      expect(postContractItemsRefresh).toHaveBeenCalledWith(43, 555);
     });
+    expect(await screen.findByRole("status")).toHaveTextContent("Requested Update!");
   });
 
   it("disables the button while there is no contract loaded", () => {
@@ -60,5 +61,6 @@ describe("CharacterContractModal repull items button", () => {
   it("hides the button when reviewing an applicant read-only", () => {
     renderModal(baseContract, false);
     expect(screen.queryByRole("button", { name: /Repull Items/i })).not.toBeInTheDocument();
+    expect(screen.getByText("No contract items are available.")).toBeInTheDocument();
   });
 });

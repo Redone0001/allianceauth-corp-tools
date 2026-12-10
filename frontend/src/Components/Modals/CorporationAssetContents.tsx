@@ -13,10 +13,11 @@ function CorporationAssetModal({ item }: { item: components["schemas"]["AssetIte
   const { t } = useTranslation();
   const [show, setShow] = React.useState(false);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     queryKey: ["assets-corp", item.id],
     queryFn: () => loadAssetContents(item.id ? Number(item.id) : 0),
     enabled: show,
+    throwOnError: false,
   });
   return (
     <div className="text-center">
@@ -38,7 +39,12 @@ function CorporationAssetModal({ item }: { item: components["schemas"]["AssetIte
             <TypeIcon type_id={item.item.id} size={128} forceType="icon" />
           </div>
           {item?.item?.name && <h3 className="text-center m-2">{item?.item?.name}</h3>}
-          <AssetContentsTable data={data} header={t("Contents")} isFetching={isFetching} />
+          <AssetContentsTable
+            data={data}
+            header={t("Contents")}
+            isFetching={isFetching}
+            hasError={isError}
+          />
         </Modal.Body>
         <Modal.Footer>
           <Button className="w-100" onClick={() => setShow(false)}>

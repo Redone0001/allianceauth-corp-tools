@@ -34,7 +34,7 @@ import s5 from "../../assets/fittings/5s.png";
 import { Card, Modal } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
 import { loadStructureFit } from "../../api/corporation";
-import { PanelLoader } from "../Loaders/loaders";
+import { ErrorLoader, PanelLoader } from "../Loaders/loaders";
 import { useTranslation } from "react-i18next";
 import CopyToClipboard from "react-copy-to-clipboard";
 import { useState } from "react";
@@ -424,12 +424,14 @@ export const FittingModal = ({
   showModal: boolean;
   setShowModal: (show: boolean) => void;
 }) => {
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     queryKey: ["structureFit", ship.id],
     queryFn: () => loadStructureFit(ship.id ? Number(ship.id) : 0),
+    enabled: showModal,
+    throwOnError: false,
   });
 
-  return <FittingModalBase {...{ ship, data, showModal, setShowModal, isFetching }} />;
+  return <FittingModalBase {...{ ship, data, showModal, setShowModal, isFetching, isError }} />;
 };
 
 export const AssetFittingModal = ({
@@ -478,21 +480,23 @@ export const FittingModalBase = ({
   showModal,
   setShowModal,
   isFetching,
+  isError = false,
 }: {
   ship: ShipInfo;
   data: StructureFitData | undefined;
   showModal: boolean;
   setShowModal: (show: boolean) => void;
   isFetching: boolean;
+  isError?: boolean;
 }) => {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
   return (
     <Modal size="xl" show={showModal} onHide={() => setShowModal(false)}>
-      <Modal.Header>
+      <Modal.Header closeButton>
         <Modal.Title>{ship?.name}</Modal.Title>
-        {data && (
+        {data && !isFetching && !isError && (
           <CopyToClipboard
             text={buildEftFit(ship, data)}
             onCopy={() => {
@@ -511,8 +515,12 @@ export const FittingModalBase = ({
           </CopyToClipboard>
         )}
       </Modal.Header>
-      {isFetching || !data ? (
+      {isFetching ? (
         <PanelLoader title={t("Loading Fit")} message={t("Please Wait")} />
+      ) : isError ? (
+        <ErrorLoader title={t("Error loading data")} />
+      ) : !data ? (
+        <Modal.Body>{t("No contents found.")}</Modal.Body>
       ) : (
         <div className="d-flex">
           <div className="m-3">

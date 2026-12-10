@@ -2398,6 +2398,8 @@ export interface components {
     CharacterContract: {
       /** Character */
       character: string | components["schemas"]["Character"];
+      /** Character Id */
+      character_id?: number | null;
       /** Id */
       id?: number | null;
       /** Contract */
@@ -2786,6 +2788,11 @@ export interface components {
     Message: {
       /** Message */
       message: string;
+    };
+    /** ErrorDetail */
+    ErrorDetail: {
+      /** Detail */
+      detail: string;
     };
     /** GlanceAssets */
     GlanceAssets: {
@@ -4542,7 +4549,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": string;
+          "application/json": components["schemas"]["ErrorDetail"];
         };
       };
     };
@@ -4792,6 +4799,15 @@ export interface operations {
         };
         content: {
           "application/json": string;
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorDetail"];
         };
       };
     };

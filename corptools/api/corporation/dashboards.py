@@ -7,6 +7,7 @@ from ninja import NinjaAPI
 
 # Django
 from django.db.models import (
+    Exists,
     ExpressionWrapper,
     FloatField,
     OuterRef,
@@ -57,15 +58,15 @@ class DashboardApiEndpoints:
                 "corporation__corporation", "system_name"
             ).prefetch_related('structureservice_set').filter(type_id=35841)
 
+            gate_at_asset = structures.filter(
+                structure_id=OuterRef("location_id"), corporation_id=OuterRef("corporation_id"),
+            )
             ozone = models.CorpAsset.objects.filter(
+                Exists(gate_at_asset),
                 type_id=16273,
                 location_flag="StructureFuel"
-            ).values("location_id").annotate(total=Sum('quantity'))
-            levels = {}
-            for o in ozone:
-                if o["location_id"] not in levels:
-                    levels[o["location_id"]] = 0
-                levels[o["location_id"]] += o["total"]
+            ).values("corporation_id", "location_id").annotate(total=Sum('quantity'))
+            levels = {(o["corporation_id"], o["location_id"]): o["total"] for o in ozone}
 
             second_systems = set()
             output = {}
@@ -87,7 +88,7 @@ class DashboardApiEndpoints:
                     output[to_sys]["end"] = {
                         "system_name": s.system_name.name,
                         "system_id": s.system_name_id,
-                        "ozone": levels.get(s.structure_id) or 0,
+                        "ozone": levels.get((s.corporation_id, s.structure_id)) or 0,
                         "known": True,
                         "active": active,
                         "expires": days,
@@ -98,7 +99,7 @@ class DashboardApiEndpoints:
                     output[from_sys]["start"] = {
                         "system_name": s.system_name.name,
                         "system_id": s.system_name_id,
-                        "ozone": levels.get(s.structure_id) or 0,
+                        "ozone": levels.get((s.corporation_id, s.structure_id)) or 0,
                         "known": True,
                         "active": active,
                         "expires": days,
@@ -301,7 +302,7 @@ class DashboardApiEndpoints:
         output = {}
 
         for d in drills:
-            output[d.structure_id] = {
+            output[(d.corporation_id, d.structure_id)] = {
                 "structure": {
                     "id": d.structure_id,
                     "owner": d.corporation.corporation,
@@ -331,8 +332,11 @@ class DashboardApiEndpoints:
             item_id=OuterRef('type_id')
         )
 
+        drill_at_asset = drills.filter(
+            structure_id=OuterRef("location_id"), corporation_id=OuterRef("corporation_id"),
+        )
         asset_contents = models.CorpAsset.objects.filter(
-            location_id__in=drills.values("structure_id"),
+            Exists(drill_at_asset),
             location_flag="MoonMaterialBay"
         ).select_related(
             "type_name"
@@ -344,7 +348,7 @@ class DashboardApiEndpoints:
         )
 
         for a in asset_contents:
-            _lid = a.location_id
+            _lid = (a.corporation_id, a.location_id)
             _tid = a.type_id
 
             if _tid not in output[_lid]["contents"]:

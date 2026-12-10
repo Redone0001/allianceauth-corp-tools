@@ -11,6 +11,10 @@ class Message(Schema):
     message: str
 
 
+class ErrorDetail(Schema):
+    detail: str
+
+
 class CharacterUpdate(Schema):
     data: str
     updated: datetime
@@ -290,6 +294,7 @@ class ContractItems(Schema):
 
 class CharacterContract(Schema):
     character: Union[str, Character]
+    character_id: Optional[int] = None
     id: Optional[int] = None
     contract: Optional[int] = None
     items: Optional[List[ContractItems]] = []
