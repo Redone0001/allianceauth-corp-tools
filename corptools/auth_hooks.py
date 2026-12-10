@@ -116,6 +116,7 @@ def filters():
     return [
         models.AssetsFilter,
         models.CombinedFilter,
+        models.CorporationMembershipFilter,
         models.DoctrineFitFilter,
         models.LastLoginfilter,
         models.FullyLoadedFilter,

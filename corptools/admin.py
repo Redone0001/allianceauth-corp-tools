@@ -466,6 +466,11 @@ class skillsFilterAdmin(admin.ModelAdmin):
         )
 
 
+class CorporationMembershipFilterAdmin(AutocompleteMediaMixin, admin.ModelAdmin):
+    autocomplete_fields = ["corporations"]
+    list_display = ["name", "description"]
+
+
 class TimeInCorpFilterAdmin(AutocompleteMediaMixin, admin.ModelAdmin):
     autocomplete_fields = ["corp"]
     list_display = ['__str__', 'days_in_corp', 'corp', "reversed_logic"]
@@ -656,6 +661,7 @@ class CombinedFilterAdmin(admin.ModelAdmin):
 
 if apps.is_installed('securegroups'):
     admin.site.register(models.CombinedFilter, CombinedFilterAdmin)
+    admin.site.register(models.CorporationMembershipFilter, CorporationMembershipFilterAdmin)
     admin.site.register(models.FullyLoadedFilter)
     admin.site.register(models.UpdateSectionFilter, UpdateSectionFilterAdmin)
     admin.site.register(models.TimeInCorpFilter, TimeInCorpFilterAdmin)

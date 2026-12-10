@@ -24,6 +24,7 @@ from django.db import models
 from django.db.models import F, Max, Min, Sum
 from django.utils import timezone
 from django.utils.formats import localize
+from django.utils.html import escape
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext_lazy
 
@@ -259,6 +260,39 @@ class HighestSPFilter(FilterBase):
                 output[u.id] = {"message": c, "check": not failure}
                 continue
         return output
+
+
+class CorporationMembershipFilter(FilterBase):
+    class Meta:
+        verbose_name = "Smart Filter: Corporation Membership"
+        verbose_name_plural = verbose_name
+
+    corporations = models.ManyToManyField(EveCorporationInfo)
+
+    def _matching_ownerships(self):
+        return CharacterOwnership.objects.filter(
+            character__corporation_id__in=self.corporations.values("corporation_id"),
+        )
+
+    def process_filter(self, user: User):
+        return self._matching_ownerships().filter(user_id=user.pk).exists()
+
+    def audit_filter(self, users):
+        user_ids = [user.pk for user in users]
+        matching_characters = defaultdict(list)
+        matches = self._matching_ownerships().filter(user_id__in=user_ids).order_by(
+            "user_id", "character__character_name",
+        ).values_list("user_id", "character__character_name")
+        for user_id, character_name in matches:
+            matching_characters[user_id].append(character_name)
+
+        return {
+            user_id: {
+                "check": user_id in matching_characters,
+                "message": escape(", ".join(matching_characters.get(user_id, ()))),
+            }
+            for user_id in user_ids
+        }
 
 
 class TimeInCorpFilter(FilterBase):

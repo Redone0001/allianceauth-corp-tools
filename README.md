@@ -105,6 +105,12 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Corporation membership smart filter
+
+In Django admin, add a **Smart Filter: Corporation Membership**, select one or
+more corporations, and attach the filter to a smart group. A user passes if
+any of their linked characters currently belongs to a selected corporation.
+
 ### Combined smart filters
 
 In Django admin, add a **Smart Filter: Combined Filters** and select existing
