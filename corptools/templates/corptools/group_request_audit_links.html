@@ -3,7 +3,7 @@
 {% if audit_links %}
     <template id="corptools-group-request-audit" data-label="{% translate 'Audit' %}">
         {% for request_id, character_id in audit_links.items %}
-            <a class="btn btn-outline-primary btn-sm"
+            <a class="btn corptools-audit-link"
                data-request-id="{{ request_id }}"
                href="{% url 'corptools:reactmain' character_id %}account/overview"
                target="_blank" rel="noopener">{% translate "Audit" %}</a>
@@ -27,6 +27,7 @@
 
                 const header = document.createElement('th');
                 header.scope = 'col';
+                header.dataset.dtOrder = 'disable';
                 header.textContent = template.dataset.label;
                 table.tHead.rows[0].append(header);
 
@@ -34,6 +35,17 @@
                     const cell = row.insertCell();
                     if (buttons[index]) {
                         cell.append(buttons[index]);
+                    }
+                });
+
+                // Auth initializes Leave Requests while its tab is hidden.
+                const paneId = table.closest('.tab-pane')?.id;
+                const tab = document.querySelector(`[data-bs-target="#${paneId}"]`);
+                tab?.addEventListener('shown.bs.tab', () => {
+                    if (window.jQuery?.fn.dataTable?.isDataTable(table)) {
+                        const dataTable = window.jQuery(table).DataTable();
+                        dataTable.columns.adjust();
+                        dataTable.responsive?.recalc();
                     }
                 });
             }
