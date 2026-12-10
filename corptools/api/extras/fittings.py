@@ -4,7 +4,7 @@ from ninja import NinjaAPI
 
 # AA Example App
 from corptools.api import schema
-from corptools.api.helpers import get_alts_queryset, get_main_character
+from corptools.api.helpers import resolve_character
 from corptools.models.skills import SkillList
 from corptools.task_helpers.skill_helpers import SkillListCache
 
@@ -141,12 +141,9 @@ class FittingsApiEndpoints:
             """
                 Turn a Fitting into a skill list and check characters on account.
             """
-            if character_id == 0:
-                character_id = request.user.profile.main_character.character_id
-            response, main = get_main_character(request, character_id)
-            if not response:
-                return 403, _("Permission Denied")
-            characters = get_alts_queryset(main)
+            err, _, characters = resolve_character(request, character_id, read_only_post=True)
+            if err:
+                return err
 
             _in = str(request.body.decode())
             items = self.parse_eft_to_items(_in)

@@ -132,7 +132,8 @@ class SkillListCache():
         for i in range(0, len(character_ids), _CHARACTER_CHUNK):
             chunk = character_ids[i:i + _CHARACTER_CHUNK]
             for (char_id, char_name, skill, grp, sp, active, trained) in Skill.objects.filter(
-                character__character__character_id__in=chunk
+                character__character__character_id__in=chunk,
+                skill_name__name_en__isnull=False,
             ).order_by(
                 'skill_name__name'
             ).values_list(
@@ -166,7 +167,7 @@ class SkillListCache():
             # doctrine check only cares about where the queue will leave it.
             for char_id, skill, finish_level in SkillQueue.objects.filter(
                 character__character__character_id__in=chunk,
-                skill_name__isnull=False,
+                skill_name__name_en__isnull=False,
             ).values_list(
                 'character__character__character_id',
                 'skill_name__name_en',

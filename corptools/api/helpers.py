@@ -90,17 +90,19 @@ def get_alts_queryset(main_char):
         return EveCharacter.objects.filter(pk=main_char.pk)
 
 
-def resolve_character(request, character_id):
+def resolve_character(request, character_id, *, read_only_post=False):
     """Resolve character_id=0, check access, return (error, main_char, alts_qs).
 
     On success error is None. On failure error is a (403, message) tuple and
     main_char / alts_qs are None.
     """
-    error, main, characters, _ = resolve_character_access(request, character_id)
+    error, main, characters, _ = resolve_character_access(
+        request, character_id, read_only_post=read_only_post,
+    )
     return error, main, characters
 
 
-def resolve_character_access(request, character_id):
+def resolve_character_access(request, character_id, *, read_only_post=False):
     """Resolve audit access and report whether it includes refresh actions."""
     denied = (403, _("Permission Denied")), None, None, False
     if character_id == 0:
@@ -113,7 +115,8 @@ def resolve_character_access(request, character_id):
     if can_refresh:
         return None, main, get_alts_queryset(main), True
 
-    if main is not None and request.method in ("GET", "HEAD"):
+    is_read = request.method in ("GET", "HEAD") or (read_only_post and request.method == "POST")
+    if main is not None and is_read:
         applicant_id = pending_group_join_requests(request.user).filter(
             user__profile__main_character=main,
             user__character_ownerships__character=main,

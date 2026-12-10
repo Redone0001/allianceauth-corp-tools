@@ -49,4 +49,11 @@ describe("MailModal", () => {
     expect(await screen.findByText("hello")).toBeInTheDocument();
     expect(getMailBody).toHaveBeenCalledWith(1, 2);
   });
+
+  it("explains when a mail body is unavailable", async () => {
+    vi.mocked(getMailBody).mockResolvedValue({ body: "" });
+    renderModal(mail);
+
+    expect(await screen.findByText("Mail body unavailable.")).toBeInTheDocument();
+  });
 });

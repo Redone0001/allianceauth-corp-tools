@@ -932,6 +932,18 @@ class TestFitCheckShapes(ApiShapeTestCase):
             },
         })
 
+    def test_fit_check_with_a_skill_missing_its_sde_name(self):
+        ct.Skill.objects.create(
+            character=self.ca1, skill_id=999, active_skill_level=1,
+            trained_skill_level=1, skillpoints_in_skill=250,
+        )
+
+        data = self.post_text_json(f"/audit/api/extras/fitting2skills/{self.cid}", "[Rifter, Test]")
+
+        self.assertEqual(set(data["chars"][self.char1.character_name]["skills"]), {
+            "Gunnery", "Minmatar Frigate",
+        })
+
 
 class TestSkillGraphShapes(ApiShapeTestCase):
     def test_skill_graph(self):

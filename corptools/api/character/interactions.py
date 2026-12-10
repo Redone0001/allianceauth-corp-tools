@@ -10,7 +10,7 @@ from allianceauth.services.hooks import get_extension_logger
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import resolve_character, resolve_character_access
+from corptools.api.helpers import resolve_character
 from corptools.task_helpers.char_tasks import update_character_mail_body
 
 logger = get_extension_logger(__name__)
@@ -121,26 +121,24 @@ class InteractionApiEndpoints:
             tags=self.tags
         )
         def get_mail_message_request(request, character_id: int, mail_id: int):
-            if character_id == 0:
-                character_id = request.user.profile.main_character.character_id
-            err, _, _, can_refresh = resolve_character_access(request, character_id)
+            err, _, _ = resolve_character(request, character_id)
             if err:
                 return err
+            if character_id == 0:
+                character_id = request.user.profile.main_character.character_id
 
             msg = models.MailMessage.objects.get(
                 character__character__character_id=character_id, mail_id=mail_id)
 
-            if not msg.body and can_refresh:
+            # Loading an authorized message can fill its local cache on demand.
+            if not msg.body:
                 try:
                     updated_msg = update_character_mail_body(
                         character_id=character_id, mail_message=msg)
-                    # update_character_mail_body returns False (not the
-                    # MailMessage) when the character has no valid ESI token
-                    # to fetch the body with - keep the original msg in that
-                    # case rather than clobbering it with the falsy result.
-                    if updated_msg:
+                    # The fetch can return False when no ESI token is available.
+                    if updated_msg and updated_msg.body:
+                        updated_msg.save(update_fields=["body"])
                         msg = updated_msg
-                        msg.save()
                 except Exception:
                     logger.error("failed to fetch mail")
             body = msg.body or ""

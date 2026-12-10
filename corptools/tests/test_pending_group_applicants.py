@@ -155,11 +155,41 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
             403,
         )
 
-        mail = MailMessage.objects.create(id_key=799, character=self.ca5, mail_id=123)
-        with patch("corptools.api.character.interactions.update_character_mail_body") as fetch_mail:
-            response = self.client.get(f"{self.account_url}/mail/{mail.mail_id}")
-        self.assertEqual(response.status_code, 200)
-        fetch_mail.assert_not_called()
-
         self.user1.user_permissions.add(self.view_all_permission)
         self.assertTrue(self.client.get(f"{self.account_url}/status").json()["can_refresh"])
+
+    def test_reviewer_can_read_uncached_mail_body_for_linked_alt(self):
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+        mail = MailMessage.objects.create(id_key=799, character=self.ca7, mail_id=123)
+
+        headers = self.client.get(f"{self.account_url}/mail")
+        self.assertEqual(headers.status_code, 200)
+        header, = headers.json()
+        detail_url = f"/audit/api/account/{header['character_id']}/mail/{header['mail_id']}"
+
+        def fetch_body(character_id, mail_message):
+            mail_message.body = "Applicant's mail body"
+            return mail_message
+
+        with patch("corptools.api.character.interactions.update_character_mail_body", side_effect=fetch_body) as fetch:
+            for _ in range(2):
+                response = self.client.get(detail_url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"body": "Applicant's mail body"})
+            fetch.assert_called_once_with(character_id=self.char7.character_id, mail_message=mail)
+
+        self.pending.delete()
+        self.assertEqual(self.client.get(detail_url).status_code, 403)
+
+    def test_reviewer_can_submit_a_fit_check_while_applicant_is_pending(self):
+        self.user1.user_permissions.add(self.view_audit, self.view_applicants)
+        self.recruitment.authgroup.group_leaders.add(self.user1)
+        path = f"/audit/api/extras/fitting2skills/{self.char5.character_id}"
+
+        response = self.client.post(path, "[Rifter, Test]", content_type="text/plain")
+        self.assertEqual(response.status_code, 200)
+
+        self.pending.delete()
+        response = self.client.post(path, "[Rifter, Test]", content_type="text/plain")
+        self.assertEqual(response.status_code, 403)

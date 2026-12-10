@@ -1,2 +1,0 @@
-import{T as e,a as t}from"./@app-libs-KHrSZefo.js";import{W as n}from"./index-BQ2rV8KG.js";import{t as r}from"./SovereigntyMap-Du_izSZ9.js";var i=e(),a=()=>{let{data:e,isFetching:a}=t({queryKey:[`sovhubmap`],queryFn:()=>n(),initialData:null});return(0,i.jsx)(r,{data:e,isFetching:a})};export{a as default};
-//# sourceMappingURL=SovereigntyMap-BFbsp33k.js.map

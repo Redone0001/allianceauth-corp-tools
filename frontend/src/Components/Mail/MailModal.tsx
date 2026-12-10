@@ -68,7 +68,8 @@ function MailModal({
         <hr />
         {error && <p>{t("Error from API")}</p>}
         {isFetching && <p>{t("Loading From API...")}</p>}
-        {data && <p dangerouslySetInnerHTML={{ __html: `${data?.body}` }}></p>}
+        {data?.body && <p dangerouslySetInnerHTML={{ __html: data.body }}></p>}
+        {!isFetching && !error && !data?.body && <p>{t("Mail body unavailable.")}</p>}
       </Modal.Body>
       <Modal.Footer>
         <Button onClick={() => setShown(false)}>{t("Close")}</Button>
