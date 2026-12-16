@@ -118,7 +118,7 @@
             {% endfor %}
         </div>
         {% if unavailable %}
-            <details class="border rounded p-3 mt-3">
+            <details class="border rounded p-3 mt-3"{% if not online_count %} open{% endif %}>
                 <summary>{% blocktranslate count count=unavailable|length %}{{ count }} pilot offline or awaiting a check{% plural %}{{ count }} pilots offline or awaiting a check{% endblocktranslate %}</summary>
                 <div class="table-responsive mt-2">
                     <table class="table table-sm mb-0">
@@ -126,6 +126,9 @@
                             <tr>
                                 <th scope="col">{% translate "Pilot" %}</th>
                                 <th scope="col">{% translate "Status" %}</th>
+                                <th scope="col">{% translate "Last known system" %}</th>
+                                <th scope="col">{% translate "Last known ship" %}</th>
+                                <th scope="col">{% translate "Location recorded" %}</th>
                                 <th scope="col">{% translate "Last successful check" %}</th>
                             </tr>
                         </thead>
@@ -134,7 +137,10 @@
                                 <tr>
                                     <th scope="row">{{ pilot.name }}</th>
                                     <td>{% if pilot.offline %}{% translate "Offline" %}{% else %}{% translate "Awaiting check" %}{% endif %}</td>
-                                    <td>{{ pilot.checked_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
+                                    <td>{{ pilot.location.system|default:"—" }}</td>
+                                    <td>{{ pilot.location.ship|default:"—" }}{% if pilot.location.observation.ship_name and pilot.location.observation.ship_name != pilot.location.ship %}<div class="small text-body-secondary">{{ pilot.location.observation.ship_name }}</div>{% endif %}</td>
+                                    <td class="text-nowrap">{{ pilot.location_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
+                                    <td class="text-nowrap">{{ pilot.checked_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
                                 </tr>
                             {% endfor %}
                         </tbody>

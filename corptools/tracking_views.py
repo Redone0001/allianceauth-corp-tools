@@ -43,27 +43,39 @@ def observation_details(observations):
 def tracking_overview():
     latest = CharacterTrackingObservation.objects.filter(ownership_id=OuterRef("pk")).order_by(
         "-last_seen", "-pk",
-    ).values("pk")[:1]
-    roster = list(tracking_roster().select_related("character").annotate(
-        latest_id=Subquery(latest),
+    )
+    roster = list(tracking_roster().select_related("character", "tracking_initial_location").annotate(
+        latest_id=Subquery(latest.values("pk")[:1]),
+        last_sighting_id=Subquery(latest.filter(system_id__isnull=False).values("pk")[:1]),
     ).order_by("character__character_name"))
     latest_by_id = CharacterTrackingObservation.objects.in_bulk(
-        {pilot.latest_id for pilot in roster if pilot.latest_id is not None},
+        {pk for pilot in roster for pk in (pilot.latest_id, pilot.last_sighting_id) if pk is not None},
     )
     cutoff = timezone.now() - TRACKING_MAX_GAP
     online = []
-    unavailable = []
+    unavailable = {}
+    last_known = []
     for pilot in roster:
         observation = latest_by_id.get(pilot.latest_id)
         if observation and observation.last_seen >= cutoff and observation.system_id is not None:
             observation.ownership = pilot
             online.append(observation)
         else:
-            unavailable.append({
+            unavailable[pilot.pk] = {
                 "name": pilot.character.character_name,
                 "checked_at": observation.last_seen if observation else None,
                 "offline": bool(observation and observation.last_seen >= cutoff),
-            })
+            }
+            last_sighting = latest_by_id.get(pilot.last_sighting_id)
+            if last_sighting:
+                last_known.append(last_sighting)
+                unavailable[pilot.pk]["location_at"] = last_sighting.last_seen
+            elif initial := getattr(pilot, "tracking_initial_location", None):
+                last_known.append(initial)
+                unavailable[pilot.pk]["location_at"] = initial.captured_at
+
+    for row in observation_details(last_known):
+        unavailable[row["observation"].ownership_id]["location"] = row
 
     groups = defaultdict(list)
     for row in observation_details(online):
@@ -72,7 +84,7 @@ def tracking_overview():
         "pilot_count": len(roster),
         "online_count": len(online),
         "systems": sorted(groups.items(), key=lambda group: (-len(group[1]), str(group[0][1]))),
-        "unavailable": unavailable,
+        "unavailable": list(unavailable.values()),
     }
 
 

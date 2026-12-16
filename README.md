@@ -115,6 +115,8 @@ Run `python manage.py migrate corptools` before configuring tracking.
 
 The dashboard groups the latest online sightings by solar system and shows each pilot's active ship and last sighting. Search by UTC time or range across all systems, or enter an exact system name or ID. Consecutive matching checks are grouped into a sighting interval. ESI can miss short visits or ship changes between checks, and missed checks leave gaps in the history. Tracking starts with the first successful check. Removing a user from the tracking group stops new collection and keeps the sightings collected while they were enrolled.
 
+If an offline pilot has no location in Character Tracking yet, the refresh asks ESI for the pilot's initial system and ship. When available, these appear under **Last known system** and **Last known ship** in the offline section. History searches use online sightings.
+
 ### Corporation membership smart filter
 
 In Django admin, add a **Smart Filter: Corporation Membership**, select one or

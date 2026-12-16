@@ -12,9 +12,16 @@ from django.contrib.auth.models import Group, Permission
 from django.urls import reverse
 from django.utils import timezone
 
+# Alliance Auth
+from esi.exceptions import HTTPClientError
+
 # AA Example App
 from corptools.auth_hooks import CharacterTracking
-from corptools.models import CharacterTrackingObservation, CorptoolsConfiguration
+from corptools.models import (
+    CharacterTrackingInitialLocation,
+    CharacterTrackingObservation,
+    CorptoolsConfiguration,
+)
 from corptools.tasks.tracking import (
     TRACKING_SCOPES,
     ensure_tracking_schedule,
@@ -140,19 +147,81 @@ class TestCharacterTracking(CorptoolsTestCase):
         refresh(360)
         api.GetCharactersCharacterIdOnline.assert_not_called()
 
-    def test_overview_groups_recent_online_pilots_and_excludes_offline_and_stale_locations(self):
+    @patch("corptools.tasks.tracking.get_token")
+    @patch("corptools.tasks.tracking.providers.esi_openapi")
+    @patch("corptools.tasks.tracking.timezone")
+    @patch("corptools.tasks.tracking.cache")
+    def test_offline_pilot_gets_one_initial_location_without_adding_a_sighting(self, cache, clock, esi, token):
+        already_checked = self.now - timedelta(minutes=3)
+        self.record(self.pilot, already_checked, already_checked, system_id=None)
+        api = esi.client.Location
+        api.GetCharactersCharacterIdOnline.return_value.result.return_value = SimpleNamespace(online=False, last_login=None)
+        esi.char_location.return_value = SimpleNamespace(solar_system_id=30000142)
+        api.GetCharactersCharacterIdShip.return_value.result.return_value = SimpleNamespace(
+            ship_type_id=587, ship_name="First Ship",
+        )
+
+        checked_at = self.now - timedelta(seconds=60)
+        clock.now.return_value = checked_at
+        refresh_tracked_character.run(self.pilot.pk)
+        clock.now.return_value = self.now
+        refresh_tracked_character.run(self.pilot.pk)
+
+        initial = CharacterTrackingInitialLocation.objects.get(ownership=self.pilot)
+        self.assertEqual((initial.captured_at, initial.system_id, initial.ship_type_id), (checked_at, 30000142, 587))
+        self.assertFalse(CharacterTrackingObservation.objects.filter(system_id__isnull=False).exists())
+        esi.char_location.assert_called_once()
+        api.GetCharactersCharacterIdShip.assert_called_once()
+
+        self.grant_tracking_access()
+        response = self.client.get(self.url)
+        self.assertContains(response, "0 of 2 tracked pilots")
+        self.assertContains(response, "Last known system")
+        self.assertContains(response, "First Ship")
+        self.assertContains(response, "Offline")
+        result = self.search(checked_at, self.now)
+        self.assertContains(result, "No sightings match")
+
+    @patch("corptools.tasks.tracking.get_token")
+    @patch("corptools.tasks.tracking.providers.esi_openapi")
+    @patch("corptools.tasks.tracking.timezone")
+    @patch("corptools.tasks.tracking.cache")
+    def test_offline_check_is_saved_when_an_initial_location_is_unavailable(self, cache, clock, esi, token):
+        api = esi.client.Location
+        api.GetCharactersCharacterIdOnline.return_value.result.return_value = SimpleNamespace(online=False, last_login=None)
+        esi.char_location.side_effect = HTTPClientError(status_code=404, headers={}, data={})
+        cache.add.side_effect = [True, False]
+
+        clock.now.return_value = self.now - timedelta(minutes=1)
+        with self.assertRaises(HTTPClientError):
+            refresh_tracked_character.run(self.pilot.pk)
+        clock.now.return_value = self.now
+        refresh_tracked_character.run(self.pilot.pk)
+
+        observation = CharacterTrackingObservation.objects.get(ownership=self.pilot)
+        self.assertEqual(observation.last_seen, self.now)
+        self.assertIsNone(observation.system_id)
+        self.assertFalse(CharacterTrackingInitialLocation.objects.exists())
+        esi.char_location.assert_called_once()
+
+    def test_overview_groups_recent_online_pilots_and_shows_last_known_offline_locations(self):
         self.grant_tracking_access()
         recent = self.now - timedelta(seconds=20)
         self.record(self.pilot, recent, recent)
         self.record(self.alt, recent, recent, system_id=None)
         self.record(self.alt, recent - timedelta(minutes=3), recent - timedelta(minutes=3), system_id=30002659)
+        CharacterTrackingInitialLocation.objects.create(
+            ownership=self.alt, captured_at=recent - timedelta(minutes=5),
+            system_id=30000001, ship_type_id=587, ship_name="Earlier Ship",
+        )
 
         response = self.client.get(self.url)
         self.assertContains(response, "1 of 2 tracked pilots")
         self.assertContains(response, self.char1.character_name)
         self.assertContains(response, "Patrol")
         self.assertContains(response, "Offline")
-        self.assertNotContains(response, "30002659")
+        self.assertEqual(response.context["unavailable"][0]["location"]["system"], 30002659)
+        self.assertNotContains(response, "Earlier Ship")
 
     def test_history_search_matches_point_range_and_all_systems_in_utc(self):
         self.grant_tracking_access()

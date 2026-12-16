@@ -45,3 +45,16 @@ class CharacterTrackingObservation(models.Model):
             models.Index(fields=["system_id", "-last_seen"], name="ct_tracking_system_last_idx"),
             models.Index(fields=["-last_seen"], name="ct_tracking_last_idx"),
         ]
+
+
+class CharacterTrackingInitialLocation(models.Model):
+    ownership = models.OneToOneField(
+        CharacterOwnership, on_delete=models.CASCADE, related_name="tracking_initial_location",
+    )
+    captured_at = models.DateTimeField()
+    system_id = models.PositiveIntegerField()
+    ship_type_id = models.PositiveIntegerField()
+    ship_name = models.CharField(max_length=150, blank=True)
+
+    class Meta:
+        default_permissions = ()
