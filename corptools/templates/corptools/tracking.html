@@ -1,0 +1,150 @@
+{% extends 'allianceauth/base-bs5.html' %}
+{% load i18n tz %}
+{% block page_title %}{% translate "Character Tracking" %}{% endblock %}
+
+{% block content %}
+{% timezone "UTC" %}
+{% translate "Character Tracking" as page_title %}
+{% include 'framework/header/page-header.html' with title=page_title %}
+
+<section class="card mb-4" aria-labelledby="tracking-search-title">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-baseline mb-3">
+            <h2 class="h5 mb-0" id="tracking-search-title">{% translate "Search sightings" %}</h2>
+            <a href="?start={{ last_hour }}&amp;end={{ now }}#tracking-results">{% translate "All systems in the last hour" %}</a>
+        </div>
+        <form action="{% url 'corptools:character_tracking' %}#tracking-results" method="get" class="row g-3">
+            {% for field in form %}
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+                    {% for error in field.errors %}<div class="text-danger" id="{{ field.auto_id }}_error">{{ error }}</div>{% endfor %}
+                </div>
+            {% endfor %}
+            <div class="col-12">
+                <button class="btn btn-primary" type="submit">{% translate "Search" %}</button>
+                {% if form.is_bound %}<a class="btn btn-link" href="{% url 'corptools:character_tracking' %}">{% translate "Clear search" %}</a>{% endif %}
+            </div>
+        </form>
+    </div>
+</section>
+
+{% if page is not None %}
+    <section class="mb-4" id="tracking-results" aria-labelledby="tracking-results-title">
+        <h2 class="h5" id="tracking-results-title">{% translate "Historical sightings" %}</h2>
+        <p class="text-body-secondary mb-2">
+            {% translate "First and last sightings bound each series of matching ESI checks. Movements between checks may be missed. Times are UTC." %}
+        </p>
+        {% if results %}
+            <p class="mb-2">{% blocktranslate count count=matching_pilots %}{{ count }} matching pilot{% plural %}{{ count }} matching pilots{% endblocktranslate %}</p>
+            <div class="table-responsive border rounded">
+                <table class="table table-sm table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">{% translate "Pilot" %}</th>
+                            <th scope="col">{% translate "Solar system" %}</th>
+                            <th scope="col">{% translate "Active ship" %}</th>
+                            <th scope="col">{% translate "First seen" %}</th>
+                            <th scope="col">{% translate "Last seen" %}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in results %}
+                            <tr>
+                                <th scope="row">{{ row.observation.ownership.character.character_name }}</th>
+                                <td>{{ row.system }}</td>
+                                <td>{{ row.ship }}{% if row.observation.ship_name and row.observation.ship_name != row.ship %}<div class="small text-body-secondary">{{ row.observation.ship_name }}</div>{% endif %}</td>
+                                <td class="text-nowrap">{{ row.observation.first_seen|date:"Y-m-d H:i:s" }}</td>
+                                <td class="text-nowrap">{{ row.observation.last_seen|date:"Y-m-d H:i:s" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if page.has_other_pages %}
+                <nav class="d-flex align-items-center gap-3 mt-3" aria-label="{% translate 'Sightings pages' %}">
+                    {% if page.has_previous %}
+                        <a class="btn btn-outline-secondary btn-sm" href="?{{ history_query }}&amp;page={{ page.previous_page_number }}#tracking-results">{% translate "Previous" %}</a>
+                    {% endif %}
+                    <span>{% blocktranslate with number=page.number total=page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
+                    {% if page.has_next %}
+                        <a class="btn btn-outline-secondary btn-sm" href="?{{ history_query }}&amp;page={{ page.next_page_number }}#tracking-results">{% translate "Next" %}</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        {% else %}
+            <p class="border rounded p-3 mb-0">{% translate "No sightings match this system and time." %}</p>
+        {% endif %}
+    </section>
+{% endif %}
+
+<section aria-labelledby="tracking-overview-title">
+    <h2 class="h5" id="tracking-overview-title">{% translate "Latest locations" %}</h2>
+    {% if pilot_count %}
+        <p class="text-body-secondary">
+            {% blocktranslate with online=online_count total=pilot_count %}{{ online }} of {{ total }} tracked pilots have a recent online sighting. Times are UTC.{% endblocktranslate %}
+        </p>
+        <div class="row row-cols-1 row-cols-xl-2 g-3">
+            {% for system, pilots in systems %}
+                <div class="col">
+                    <div class="card h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h3 class="h6 mb-0">{{ system.1 }}</h3>
+                            <span class="text-body-secondary small">{% blocktranslate count count=pilots|length %}{{ count }} pilot{% plural %}{{ count }} pilots{% endblocktranslate %}</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{% translate "Pilot" %}</th>
+                                        <th scope="col">{% translate "Active ship" %}</th>
+                                        <th scope="col">{% translate "Last seen" %}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in pilots %}
+                                        <tr>
+                                            <th scope="row">{{ row.observation.ownership.character.character_name }}</th>
+                                            <td>{{ row.ship }}{% if row.observation.ship_name and row.observation.ship_name != row.ship %}<div class="small text-body-secondary">{{ row.observation.ship_name }}</div>{% endif %}</td>
+                                            <td class="text-nowrap">{{ row.observation.last_seen|date:"Y-m-d H:i:s" }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+        {% if unavailable %}
+            <details class="border rounded p-3 mt-3">
+                <summary>{% blocktranslate count count=unavailable|length %}{{ count }} pilot offline or awaiting a check{% plural %}{{ count }} pilots offline or awaiting a check{% endblocktranslate %}</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{% translate "Pilot" %}</th>
+                                <th scope="col">{% translate "Status" %}</th>
+                                <th scope="col">{% translate "Last successful check" %}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for pilot in unavailable %}
+                                <tr>
+                                    <th scope="row">{{ pilot.name }}</th>
+                                    <td>{% if pilot.offline %}{% translate "Offline" %}{% else %}{% translate "Awaiting check" %}{% endif %}</td>
+                                    <td>{{ pilot.checked_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        {% endif %}
+    {% else %}
+        <p class="border rounded p-3">{% translate "The tracking group has no linked, audited pilots." %}</p>
+    {% endif %}
+</section>
+{% endtimezone %}
+{% endblock %}

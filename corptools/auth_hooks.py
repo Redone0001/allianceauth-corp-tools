@@ -1,8 +1,12 @@
+# Django
+from django.utils.translation import gettext_lazy as _
+
 # Alliance Auth
 from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from . import app_settings, models, urls
+from .models.tracking import VIEW_CHARACTER_TRACKING
 
 
 class MemberAudit(MenuItemHook):
@@ -88,6 +92,23 @@ class SovereigntyDashboard(MenuItemHook):
         if not models.SovereigntyHub.objects.exists():
             return ''
         return MenuItemHook.render(self, request)
+
+
+class CharacterTracking(MenuItemHook):
+    def __init__(self):
+        super().__init__(
+            _("Character Tracking"), "fas fa-location-arrow fa-fw", "corptools:character_tracking",
+        )
+
+    def render(self, request):
+        if request.user.has_perm(VIEW_CHARACTER_TRACKING):
+            return super().render(request)
+        return ""
+
+
+@hooks.register('menu_item_hook')
+def register_character_tracking():
+    return CharacterTracking()
 
 
 @hooks.register('menu_item_hook')

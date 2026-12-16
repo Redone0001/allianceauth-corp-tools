@@ -59,6 +59,7 @@ from .tasks import (
     update_character,
     update_corp,
 )
+from .tasks.tracking import ensure_tracking_schedule
 
 logger = get_extension_logger(__name__)
 
@@ -329,8 +330,9 @@ def admin_create_tasks(request):
     )
 
     # https://github.com/celery/django-celery-beat/issues/106
+    ensure_tracking_schedule()
     messages.info(
-        request, "Created/Reset Character and Corporation Task to defaults")
+        request, "Configured Character Audit, Corporation Audit, and Character Tracking tasks")
 
     return redirect('corptools:admin')
 

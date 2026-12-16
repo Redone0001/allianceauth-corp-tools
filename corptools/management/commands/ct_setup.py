@@ -1,3 +1,6 @@
+# Standard Library
+from datetime import timedelta
+
 # Third Party
 from celery.schedules import crontab
 from django_celery_beat.models import CrontabSchedule, PeriodicTask
@@ -6,10 +9,11 @@ from eve_sde.models import EveSDE
 # Django
 from django.core.management.base import BaseCommand
 from django.utils.timezone import now
-from datetime import timedelta
 
 # Alliance Auth
 from allianceauth.crontab.utils import offset_cron
+
+from ...tasks.tracking import ensure_tracking_schedule
 
 
 class Command(BaseCommand):
@@ -69,3 +73,4 @@ class Command(BaseCommand):
                 'enabled': True
             }
         )
+        ensure_tracking_schedule()

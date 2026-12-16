@@ -8,6 +8,7 @@ from eve_sde.models import ItemType, SolarSystem
 from solo.models import SingletonModel
 
 # Django
+from django.contrib.auth.models import Group
 from django.db import models
 from django.utils import timezone
 
@@ -42,6 +43,11 @@ class EveLocation(models.Model):
 
 class CorptoolsConfiguration(SingletonModel):
     holding_corps = models.ManyToManyField(EveCorporationInfo, blank=True)
+    character_tracking_group = models.ForeignKey(
+        Group, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+",
+        help_text="Track linked, audited characters owned by active members of this group.",
+    )
 
     aggregate_lookback = models.IntegerField(
         default=90,

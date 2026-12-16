@@ -105,6 +105,16 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Character Tracking
+
+Run `python manage.py migrate corptools` before configuring tracking.
+
+1. In Django admin, set **Character tracking group** in **Corptools Configuration** to the Alliance Auth group whose characters you want to track. This covers the group's active users and their linked characters that are registered in Member Audit.
+2. Grant `corptools.view_character_tracking` to a separate Auth group for viewers. **Character Tracking** appears in their Alliance Auth menu.
+3. Run **Create or Update Periodic Tasks** in Corp Tools Admin or run `python manage.py ct_setup`. Celery Beat queues the refresh every minute. Each tracked character needs an ESI token belonging to its Auth owner with the online, location, and ship type scopes. If the scopes are missing, have the owner register the character in Member Audit again with the location module enabled.
+
+The dashboard groups the latest online sightings by solar system and shows each pilot's active ship and last sighting. Search by UTC time or range across all systems, or enter an exact system name or ID. Consecutive matching checks are grouped into a sighting interval. ESI can miss short visits or ship changes between checks, and missed checks leave gaps in the history. Tracking starts with the first successful check. Removing a user from the tracking group stops new collection and keeps the sightings collected while they were enrolled.
+
 ### Corporation membership smart filter
 
 In Django admin, add a **Smart Filter: Corporation Membership**, select one or

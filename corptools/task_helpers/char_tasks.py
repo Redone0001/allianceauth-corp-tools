@@ -68,25 +68,23 @@ from ..models import (
 logger = get_extension_logger(__name__)
 
 
-def get_token(character_id: int, scopes: list) -> "Token":
+def get_token(character_id: int, scopes: list, *, user_id=None) -> "Token":
     """Helper method to get a valid token for a specific character with specific scopes.
 
     Args:
         character_id: Character to filter on.
         scopes: array of ESI scope strings to search for.
+        user_id: Limit tokens to this Auth user when supplied.
 
     Returns:
         Matching token or `False` when token is not found
 
     TODO: Push upstream to django-esi
     """
-    token = (
-        Token.objects
-        .filter(character_id=character_id)
-        .require_scopes(scopes)
-        .require_valid()
-        .first()
-    )
+    tokens = Token.objects.filter(character_id=character_id)
+    if user_id is not None:
+        tokens = tokens.filter(user_id=user_id)
+    token = tokens.require_scopes(scopes).require_valid().first()
     if token:
         return token
     else:

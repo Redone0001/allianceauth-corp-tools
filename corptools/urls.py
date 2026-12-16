@@ -1,7 +1,7 @@
 # Django
 from django.urls import include, path, re_path
 
-from . import views
+from . import tracking_views, views
 from .access_log import audit_api_urls
 from .api import api
 
@@ -10,6 +10,7 @@ app_name = 'corptools'
 urlpatterns = [
     # path('', views.corptools_menu, name='view'),
     re_path(r'^api/', audit_api_urls(api.urls)),
+    path('tracking/', tracking_views.character_tracking, name='character_tracking'),
     path(
         'r/',
         views.react_menu_v4,
