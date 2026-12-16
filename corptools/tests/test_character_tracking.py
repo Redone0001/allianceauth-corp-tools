@@ -43,6 +43,7 @@ class TestCharacterTracking(CorptoolsTestCase):
         self.outsider = self.char3.character_ownership
         self.now = timezone.now().replace(microsecond=0)
         self.url = reverse("corptools:character_tracking")
+        self.overview_url = f"{self.url}?fragment=overview"
 
     def grant_tracking_access(self):
         viewers = Group.objects.create(name="Tracking Officers")
@@ -67,18 +68,44 @@ class TestCharacterTracking(CorptoolsTestCase):
 
     def test_view_and_menu_require_the_dedicated_permission(self):
         self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertEqual(self.client.get(self.overview_url).status_code, 302)
         self.user1.user_permissions.add(self.view_all_permission, self.global_corp_manager)
         self.client.force_login(self.user1)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 403)
         self.assertEqual(CharacterTracking().render(response.wsgi_request), "")
         self.assertEqual(self.client.head(self.url).status_code, 403)
+        self.assertEqual(self.client.get(self.overview_url).status_code, 403)
 
         self.grant_tracking_access()
         response = self.client.get(self.url)
         self.assertContains(response, "Latest locations")
         self.assertIn(self.url, CharacterTracking().render(response.wsgi_request))
         self.assertIn("no-store", response["Cache-Control"])
+
+    def test_overview_refresh_returns_the_latest_data_without_the_search(self):
+        self.grant_tracking_access()
+        full_page = self.client.get(self.url)
+        self.assertContains(full_page, self.overview_url)
+        self.assertContains(full_page, "0 of 2 tracked pilots")
+
+        self.record(self.pilot, self.now, self.now)
+        fragment = self.client.get(self.overview_url)
+        self.assertContains(fragment, 'id="tracking-overview-content"')
+        self.assertContains(fragment, "1 of 2 tracked pilots")
+        self.assertContains(fragment, "Patrol")
+        self.assertNotContains(fragment, "Search sightings")
+        self.assertIn("no-store", fragment["Cache-Control"])
+
+    def test_last_hour_search_uses_the_time_the_link_is_opened(self):
+        self.grant_tracking_access()
+        with patch("corptools.tracking_views.timezone.now", return_value=self.now):
+            response = self.client.get(self.url, {"recent": "hour"})
+
+        form = response.context["form"]
+        self.assertEqual(form.cleaned_data["start"], self.now - timedelta(hours=1))
+        self.assertEqual(form.cleaned_data["end"], self.now)
+        self.assertNotIn("recent=", response.context["history_query"])
 
     @patch("corptools.tasks.tracking.refresh_tracked_character.apply_async")
     def test_refresh_dispatches_only_active_audited_members_of_the_configured_group(self, dispatch):

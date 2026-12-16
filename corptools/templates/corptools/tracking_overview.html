@@ -1,0 +1,75 @@
+{% load i18n tz %}
+{% timezone "UTC" %}
+<div id="tracking-overview-content">
+    {% if pilot_count %}
+        <p class="text-body-secondary">
+            {% blocktranslate with online=online_count total=pilot_count %}{{ online }} of {{ total }} tracked pilots have a recent online sighting. Times are UTC.{% endblocktranslate %}
+        </p>
+        <div class="row row-cols-1 row-cols-xl-2 g-3">
+            {% for system, pilots in systems %}
+                <div class="col">
+                    <div class="card h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h3 class="h6 mb-0">{{ system.1 }}</h3>
+                            <span class="text-body-secondary small">{% blocktranslate count count=pilots|length %}{{ count }} pilot{% plural %}{{ count }} pilots{% endblocktranslate %}</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{% translate "Pilot" %}</th>
+                                        <th scope="col">{% translate "Active ship" %}</th>
+                                        <th scope="col">{% translate "Last seen" %}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in pilots %}
+                                        <tr>
+                                            <th scope="row">{{ row.observation.ownership.character.character_name }}</th>
+                                            <td>{{ row.ship }}{% if row.observation.ship_name and row.observation.ship_name != row.ship %}<div class="small text-body-secondary">{{ row.observation.ship_name }}</div>{% endif %}</td>
+                                            <td class="text-nowrap">{{ row.observation.last_seen|date:"Y-m-d H:i:s" }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+        {% if unavailable %}
+            <details class="border rounded p-3 mt-3"{% if not online_count %} open{% endif %}>
+                <summary>{% blocktranslate count count=unavailable|length %}{{ count }} pilot offline or awaiting a check{% plural %}{{ count }} pilots offline or awaiting a check{% endblocktranslate %}</summary>
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">{% translate "Pilot" %}</th>
+                                <th scope="col">{% translate "Status" %}</th>
+                                <th scope="col">{% translate "Last known system" %}</th>
+                                <th scope="col">{% translate "Last known ship" %}</th>
+                                <th scope="col">{% translate "Location recorded" %}</th>
+                                <th scope="col">{% translate "Last successful check" %}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for pilot in unavailable %}
+                                <tr>
+                                    <th scope="row">{{ pilot.name }}</th>
+                                    <td>{% if pilot.offline %}{% translate "Offline" %}{% else %}{% translate "Awaiting check" %}{% endif %}</td>
+                                    <td>{{ pilot.location.system|default:"—" }}</td>
+                                    <td>{{ pilot.location.ship|default:"—" }}{% if pilot.location.observation.ship_name and pilot.location.observation.ship_name != pilot.location.ship %}<div class="small text-body-secondary">{{ pilot.location.observation.ship_name }}</div>{% endif %}</td>
+                                    <td class="text-nowrap">{{ pilot.location_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
+                                    <td class="text-nowrap">{{ pilot.checked_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        {% endif %}
+    {% else %}
+        <p class="border rounded p-3">{% translate "The tracking group has no linked, audited pilots." %}</p>
+    {% endif %}
+</div>
+{% endtimezone %}

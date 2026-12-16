@@ -95,10 +95,16 @@ def tracking_overview():
 @log_audit_page
 def character_tracking(request):
     context = tracking_overview()
-    now = timezone.now().astimezone(dt_timezone.utc)
-    context["last_hour"] = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
-    context["now"] = now.strftime("%Y-%m-%dT%H:%M:%S")
-    form = TrackingSearchForm(request.GET or None)
+    if request.GET.get("fragment") == "overview":
+        return render(request, "corptools/tracking_overview.html", context)
+
+    query = request.GET.copy()
+    if query.get("recent") == "hour":
+        now = timezone.now().astimezone(dt_timezone.utc)
+        query["start"] = (now - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        query["end"] = now.strftime("%Y-%m-%dT%H:%M:%S")
+        query.pop("recent")
+    form = TrackingSearchForm(query or None)
     context["form"] = form
     if form.is_valid():
         start = form.cleaned_data["start"]
@@ -115,7 +121,6 @@ def character_tracking(request):
         page = Paginator(observations, 50).get_page(request.GET.get("page"))
         context["page"] = page
         context["results"] = observation_details(list(page))
-        query = request.GET.copy()
         query.pop("page", None)
         context["history_query"] = query.urlencode()
 

@@ -11,7 +11,7 @@
     <div class="card-body">
         <div class="d-flex flex-wrap gap-2 justify-content-between align-items-baseline mb-3">
             <h2 class="h5 mb-0" id="tracking-search-title">{% translate "Search sightings" %}</h2>
-            <a href="?start={{ last_hour }}&amp;end={{ now }}#tracking-results">{% translate "All systems in the last hour" %}</a>
+            <a href="?recent=hour#tracking-results">{% translate "All systems in the last hour" %}</a>
         </div>
         <form action="{% url 'corptools:character_tracking' %}#tracking-results" method="get" class="row g-3">
             {% for field in form %}
@@ -79,78 +79,62 @@
     </section>
 {% endif %}
 
-<section aria-labelledby="tracking-overview-title">
-    <h2 class="h5" id="tracking-overview-title">{% translate "Latest locations" %}</h2>
-    {% if pilot_count %}
-        <p class="text-body-secondary">
-            {% blocktranslate with online=online_count total=pilot_count %}{{ online }} of {{ total }} tracked pilots have a recent online sighting. Times are UTC.{% endblocktranslate %}
-        </p>
-        <div class="row row-cols-1 row-cols-xl-2 g-3">
-            {% for system, pilots in systems %}
-                <div class="col">
-                    <div class="card h-100">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h3 class="h6 mb-0">{{ system.1 }}</h3>
-                            <span class="text-body-secondary small">{% blocktranslate count count=pilots|length %}{{ count }} pilot{% plural %}{{ count }} pilots{% endblocktranslate %}</span>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle mb-0">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{% translate "Pilot" %}</th>
-                                        <th scope="col">{% translate "Active ship" %}</th>
-                                        <th scope="col">{% translate "Last seen" %}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for row in pilots %}
-                                        <tr>
-                                            <th scope="row">{{ row.observation.ownership.character.character_name }}</th>
-                                            <td>{{ row.ship }}{% if row.observation.ship_name and row.observation.ship_name != row.ship %}<div class="small text-body-secondary">{{ row.observation.ship_name }}</div>{% endif %}</td>
-                                            <td class="text-nowrap">{{ row.observation.last_seen|date:"Y-m-d H:i:s" }}</td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            {% endfor %}
-        </div>
-        {% if unavailable %}
-            <details class="border rounded p-3 mt-3"{% if not online_count %} open{% endif %}>
-                <summary>{% blocktranslate count count=unavailable|length %}{{ count }} pilot offline or awaiting a check{% plural %}{{ count }} pilots offline or awaiting a check{% endblocktranslate %}</summary>
-                <div class="table-responsive mt-2">
-                    <table class="table table-sm mb-0">
-                        <thead>
-                            <tr>
-                                <th scope="col">{% translate "Pilot" %}</th>
-                                <th scope="col">{% translate "Status" %}</th>
-                                <th scope="col">{% translate "Last known system" %}</th>
-                                <th scope="col">{% translate "Last known ship" %}</th>
-                                <th scope="col">{% translate "Location recorded" %}</th>
-                                <th scope="col">{% translate "Last successful check" %}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for pilot in unavailable %}
-                                <tr>
-                                    <th scope="row">{{ pilot.name }}</th>
-                                    <td>{% if pilot.offline %}{% translate "Offline" %}{% else %}{% translate "Awaiting check" %}{% endif %}</td>
-                                    <td>{{ pilot.location.system|default:"—" }}</td>
-                                    <td>{{ pilot.location.ship|default:"—" }}{% if pilot.location.observation.ship_name and pilot.location.observation.ship_name != pilot.location.ship %}<div class="small text-body-secondary">{{ pilot.location.observation.ship_name }}</div>{% endif %}</td>
-                                    <td class="text-nowrap">{{ pilot.location_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
-                                    <td class="text-nowrap">{{ pilot.checked_at|date:"Y-m-d H:i:s"|default:"—" }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </details>
-        {% endif %}
-    {% else %}
-        <p class="border rounded p-3">{% translate "The tracking group has no linked, audited pilots." %}</p>
-    {% endif %}
+<section id="tracking-overview" data-refresh-url="{% url 'corptools:character_tracking' %}?fragment=overview" aria-labelledby="tracking-overview-title">
+    <h2 class="h5" id="tracking-overview-title" tabindex="-1">{% translate "Latest locations" %}</h2>
+    <p id="tracking-refresh-error" class="text-body-secondary" role="status" hidden>{% translate "Could not refresh locations. Retrying in a minute." %}</p>
+    {% include 'corptools/tracking_overview.html' %}
 </section>
 {% endtimezone %}
+{% endblock %}
+
+{% block extra_javascript %}
+{{ block.super }}
+<script>
+    (() => {
+        const overview = document.getElementById("tracking-overview");
+        const content = document.getElementById("tracking-overview-content");
+        const refreshError = document.getElementById("tracking-refresh-error");
+        let refreshing = false;
+
+        window.setInterval(async () => {
+            if (refreshing) return;
+            refreshing = true;
+
+            try {
+                const response = await fetch(overview.dataset.refreshUrl, {
+                    redirect: "error",
+                    signal: AbortSignal.timeout?.(15000),
+                });
+                if (!response.ok) {
+                    throw new Error("Tracking refresh failed");
+                }
+
+                const update = new DOMParser().parseFromString(await response.text(), "text/html")
+                    .getElementById(content.id);
+                if (!update) {
+                    throw new Error("Tracking overview missing from response");
+                }
+
+                const currentDetails = content.querySelector("details");
+                const updatedDetails = update.querySelector("details");
+                const restoreFocus = currentDetails?.querySelector("summary") === document.activeElement;
+                if (currentDetails && updatedDetails) {
+                    updatedDetails.open = currentDetails.open;
+                }
+
+                content.replaceChildren(...update.childNodes);
+                if (restoreFocus) {
+                    const target = updatedDetails?.querySelector("summary")
+                        ?? document.getElementById("tracking-overview-title");
+                    target.focus({preventScroll: true});
+                }
+                refreshError.hidden = true;
+            } catch {
+                refreshError.hidden = false;
+            } finally {
+                refreshing = false;
+            }
+        }, 60000);
+    })();
+</script>
 {% endblock %}
