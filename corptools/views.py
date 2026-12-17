@@ -129,7 +129,6 @@ def add_corp(request, token):
 @login_required
 def add_corp_section(request, *args, **kwargs):
 
-    tracking = request.GET.get('t', False)
     assets = request.GET.get('a', False)
     structures = request.GET.get('s', False)
     starbases = request.GET.get('sb', False)
@@ -160,10 +159,7 @@ def add_corp_section(request, *args, **kwargs):
             request, f"Update Tasks for `{corp.corporation_name}` added to queue.")
         return redirect("{}#status".format(reverse('corptools:corp_react')))
 
-    scopes = app_settings._corp_scopes_base
-
-    if tracking:
-        scopes += app_settings._corp_scopes_tracking
+    scopes = app_settings._corp_scopes_base + app_settings._corp_scopes_tracking
 
     if structures:
         scopes += app_settings._corp_scopes_structures

@@ -72,11 +72,10 @@ function CorpAddToken() {
 
             <Form.Check
               type="checkbox"
-              defaultChecked={false}
-              //   inline={true}
               id="t"
-              name="t"
               label={t("Member Tracking")}
+              checked
+              disabled
             />
             <p>
               {t("Member Tracking enables the Last Login Tracking of characters for smart filters")}
