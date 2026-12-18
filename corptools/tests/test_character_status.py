@@ -106,7 +106,7 @@ class TestUnlinkedCharacterStatus(CorptoolsTestCase):
         _, status = self.account_status()
         self.assertTrue(status[self.char2.character_id]["unlinked"])
 
-    def test_preview_reports_missing_characters_without_changing_filter_results(self):
+    def test_preview_and_fully_loaded_filter_report_missing_characters(self):
         fully_loaded = FullyLoadedFilter.objects.create(name="ESI loaded", description="Test")
         self.assertTrue(fully_loaded.process_filter(self.user1))
         self.add_alt_token().delete()
@@ -120,5 +120,53 @@ class TestUnlinkedCharacterStatus(CorptoolsTestCase):
         self.assertNotIn(self.user2.username, report)
 
         self.assertFalse(CharacterOwnership.objects.filter(character=self.char2).exists())
+        self.assertFalse(fully_loaded.process_filter(self.user1))
+        audit = fully_loaded.audit_filter([self.user1])[self.user1.pk]
+        self.assertFalse(audit["check"])
+        self.assertEqual(audit["message"], f"{self.char2.character_name} (Character ESI missing)")
+
+        fully_loaded.reversed_logic = True
         self.assertTrue(fully_loaded.process_filter(self.user1))
         self.assertTrue(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+
+        fully_loaded.reversed_logic = False
+        self.add_alt_token()
+        self.assertTrue(fully_loaded.process_filter(self.user1))
+        self.assertTrue(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+
+    def test_fully_loaded_bulk_audit_counts_missing_and_stale_characters(self):
+        fully_loaded = FullyLoadedFilter.objects.create(
+            name="ESI loaded", description="Test", count_message_only=True,
+        )
+        self.add_alt_token().delete()
+        self.ca1.update_timestamps = {}
+        self.ca1.save()
+        self.ca3.update_timestamps = self.ca2.update_timestamps.copy()
+        self.ca3.save()
+
+        results = fully_loaded.audit_filter([self.user1, self.user2])
+        self.assertEqual(results[self.user1.pk], {"check": False, "message": 2})
+        self.assertEqual(results[self.user2.pk], {"check": True, "message": "All Characters Loaded"})
+
+        # Loss of the remaining ownership still fails the account.
+        self.char1.character_ownership.delete()
+        self.assertFalse(fully_loaded.process_filter(self.user1))
+        self.assertEqual(fully_loaded.audit_filter([self.user1])[self.user1.pk], {"check": False, "message": 2})
+
+    def test_fully_loaded_only_flags_the_last_account_to_own_a_character(self):
+        fully_loaded = FullyLoadedFilter.objects.create(name="ESI loaded", description="Test")
+        self.ca3.update_timestamps = self.ca2.update_timestamps.copy()
+        self.ca3.save()
+        self.add_alt_token().delete()
+        transferred = CharacterOwnership.objects.create(
+            user=self.user2, character=self.char2, owner_hash="new-owner",
+        )
+        self.assertTrue(fully_loaded.process_filter(self.user1))
+        self.assertTrue(fully_loaded.process_filter(self.user2))
+
+        transferred.delete()
+        results = fully_loaded.audit_filter([self.user1, self.user2])
+        self.assertTrue(results[self.user1.pk]["check"])
+        self.assertFalse(results[self.user2.pk]["check"])
+        self.assertTrue(fully_loaded.process_filter(self.user1))
+        self.assertFalse(fully_loaded.process_filter(self.user2))

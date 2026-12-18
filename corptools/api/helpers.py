@@ -9,13 +9,12 @@ from ninja.types import DictStrAny
 
 # Django
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Count, F, OuterRef, Q, QuerySet, Subquery, Sum
+from django.db.models import Count, F, Q, QuerySet, Sum
 from django.db.models.functions import ExtractHour, TruncDate
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 # Alliance Auth
-from allianceauth.authentication.models import OwnershipRecord
 from allianceauth.eveonline.models import EveCharacter
 from allianceauth.groupmanagement.managers import GroupManager
 from allianceauth.groupmanagement.models import GroupRequest
@@ -102,18 +101,6 @@ def get_alts_queryset(main_char):
         return EveCharacter.objects.filter(id__in=linked_characters)
     except ObjectDoesNotExist:
         return EveCharacter.objects.filter(pk=main_char.pk)
-
-
-def unlinked_character_records(user_ids):
-    """Find characters last linked to these accounts that have lost ownership."""
-    latest_record = OwnershipRecord.objects.filter(
-        character_id=OuterRef("character_id"),
-    ).order_by("-created", "-pk").values("pk")[:1]
-    return OwnershipRecord.objects.filter(
-        user_id__in=user_ids,
-        character__character_ownership__isnull=True,
-        pk=Subquery(latest_record),
-    ).select_related("character")
 
 
 def resolve_character(request, character_id, *, read_only_post=False):

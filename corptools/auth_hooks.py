@@ -6,7 +6,7 @@ from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from . import app_settings, models, urls
-from .api.helpers import unlinked_character_records
+from .managers import unlinked_character_records
 from .models.tracking import VIEW_CHARACTER_TRACKING
 
 

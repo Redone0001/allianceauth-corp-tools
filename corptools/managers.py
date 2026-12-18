@@ -3,12 +3,25 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 
 # Alliance Auth
+from allianceauth.authentication.models import OwnershipRecord
 from allianceauth.eveonline.models import EveCharacter
 from allianceauth.services.hooks import get_extension_logger
 
 from . import app_settings, providers
 
 logger = get_extension_logger(__name__)
+
+
+def unlinked_character_records(user_ids):
+    """Find characters last linked to these accounts that have lost ownership."""
+    latest_record = OwnershipRecord.objects.filter(
+        character_id=models.OuterRef("character_id"),
+    ).order_by("-created", "-pk").values("pk")[:1]
+    return OwnershipRecord.objects.filter(
+        user_id__in=user_ids,
+        character__character_ownership__isnull=True,
+        pk=models.Subquery(latest_record),
+    ).select_related("character")
 
 
 class EveNameManager(models.Manager):

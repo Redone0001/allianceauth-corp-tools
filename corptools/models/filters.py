@@ -35,6 +35,7 @@ from allianceauth.eveonline.models import EveAllianceInfo, EveCorporationInfo
 from .. import app_settings, providers
 from ..constants.assets import LOCATION_FLAG_CHOICES
 from ..constants.wallet import PVE_GLANCE_STATS
+from ..managers import unlinked_character_records
 from .assets import CharacterAsset
 from .audits import CharacterLocation, EveLocation, check_date
 from .clones import Clone, JumpClone
@@ -103,6 +104,9 @@ class FullyLoadedFilter(FilterBase):
     def process_filter(self, user: User):
         logic = self.reversed_logic
         try:
+            if unlinked_character_records([user.pk]).exists():
+                return logic
+
             character_list = user.character_ownerships.all() \
                 .select_related('character', 'character__characteraudit')
 
@@ -141,6 +145,11 @@ class FullyLoadedFilter(FilterBase):
                     chars[c.user.id].append(c.character.character_name)
             except ObjectDoesNotExist:
                 chars[c.user.id].append(c.character.character_name)
+
+        for record in unlinked_character_records([user.pk for user in users]).order_by("character__character_name"):
+            chars.setdefault(record.user_id, []).append(
+                f"{record.character.character_name} ({_('Character ESI missing')})"
+            )
 
         output = defaultdict(lambda: {"message": "", "check": logic})
         for u in users:

@@ -14,8 +14,8 @@ from corptools.api import schema
 from corptools.api.helpers import (
     resolve_character,
     resolve_character_access,
-    unlinked_character_records,
 )
+from corptools.managers import unlinked_character_records
 
 
 class StatusApiEndpoints:

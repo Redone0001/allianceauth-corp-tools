@@ -3,7 +3,7 @@ from itertools import groupby
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
-from corptools.api.helpers import unlinked_character_records
+from corptools.managers import unlinked_character_records
 
 
 class Command(BaseCommand):

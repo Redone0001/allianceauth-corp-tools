@@ -13,7 +13,8 @@ from allianceauth.eveonline.models import EveCharacter
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import pending_group_join_requests, unlinked_character_records
+from corptools.api.helpers import pending_group_join_requests
+from corptools.managers import unlinked_character_records
 
 
 class ListApiEndpoints:
