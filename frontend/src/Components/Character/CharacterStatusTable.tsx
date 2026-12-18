@@ -1,7 +1,7 @@
 import { components } from "../../api/CtApi";
 import BaseTable from "../Tables/BaseTable/BaseTable";
 import { ColumnDef, createColumnHelper } from "@tanstack/react-table";
-import { Button } from "react-bootstrap";
+import { Badge, Button } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import TimeAgo from "react-timeago";
 
@@ -29,6 +29,7 @@ const CharacterStatusTable = ({
     columnHelper.accessor("last_login", {
       header: t("Last Login"),
       cell: (cell) => {
+        if (cell.row.original.unlinked) return "—";
         const date = cell.getValue();
         return date ? <TimeAgo date={date} /> : t("Never");
       },
@@ -36,6 +37,7 @@ const CharacterStatusTable = ({
     columnHelper.accessor("last_logoff", {
       header: t("Last Logoff"),
       cell: (cell) => {
+        if (cell.row.original.unlinked) return "—";
         const date = cell.getValue();
         return date ? <TimeAgo date={date} /> : t("Never");
       },
@@ -58,6 +60,9 @@ const CharacterStatusTable = ({
     columnHelper.accessor("active", {
       header: t("Active"),
       cell: (cell) => {
+        if (cell.row.original.unlinked) {
+          return <Badge bg="danger">{t("Character ESI missing")}</Badge>;
+        }
         const isActive = cell.getValue();
         return (
           <div className="text-center">
@@ -73,18 +78,18 @@ const CharacterStatusTable = ({
       },
     }),
   ];
-  if (data?.characters[0]?.last_updates) {
-    Object.keys(data?.characters[0]?.last_updates)?.map((h: string) => {
-      columns.push(
-        columnHelper.accessor(`last_updates.${h}`, {
-          header: h,
-          cell: (cell) => {
-            return cell.getValue() ? <TimeAgo date={cell.getValue() as string} /> : t("Never");
-          },
-        }),
-      );
-    });
-  }
+  const headers = new Set(data?.characters.flatMap((char) => Object.keys(char.last_updates ?? {})));
+  headers.forEach((h) => {
+    columns.push(
+      columnHelper.accessor(`last_updates.${h}`, {
+        header: h,
+        cell: (cell) => {
+          if (cell.row.original.unlinked) return "—";
+          return cell.getValue() ? <TimeAgo date={cell.getValue() as string} /> : t("Never");
+        },
+      }),
+    );
+  });
 
   return <BaseTable data={data?.characters} {...{ isFetching, columns }} />;
 };

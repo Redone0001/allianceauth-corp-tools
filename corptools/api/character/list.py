@@ -13,7 +13,7 @@ from allianceauth.eveonline.models import EveCharacter
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import pending_group_join_requests
+from corptools.api.helpers import pending_group_join_requests, unlinked_character_records
 
 
 class ListApiEndpoints:
@@ -51,8 +51,10 @@ class ListApiEndpoints:
 
             character_ids = []
             output = {}
+            account_mains = {}
             for char in characters:
                 main = char.character_ownership.user.profile.main_character
+                account_mains[char.character_ownership.user_id] = main.character_id
                 for c in char.character_ownership.user.character_ownerships.all():
                     if char.character_id not in output:
                         output[main.character_id] = {
@@ -73,6 +75,13 @@ class ListApiEndpoints:
                             "active": active
                         }
                     )
+
+            for record in unlinked_character_records(account_mains.keys()).order_by("character__character_name"):
+                output[account_mains[record.user_id]]["characters"].append({
+                    "character": record.character,
+                    "active": False,
+                    "unlinked": True,
+                })
 
             if orphans:
                 orphans = models.CharacterAudit.objects.visible_to(

@@ -6,6 +6,7 @@ from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from . import app_settings, models, urls
+from .api.helpers import unlinked_character_records
 from .models.tracking import VIEW_CHARACTER_TRACKING
 
 
@@ -30,15 +31,14 @@ class MemberAudit(MenuItemHook):
 
             ).select_related('character__characteraudit')
 
-            inactive_count = 0
+            inactive_count = unlinked_character_records([request.user.pk]).count()
             for c in chars:
                 try:
                     if not c.character.characteraudit.is_active():
                         inactive_count += 1
                 except models.CharacterAudit.DoesNotExist:
                     inactive_count += 1
-            if inactive_count:
-                self.count = inactive_count
+            self.count = inactive_count or None
             return MenuItemHook.render(self, request)
         return ''
 

@@ -13,7 +13,7 @@ const CharacterStatus = () => {
   const { characterID } = useParams();
   const [table, setTable] = useState(false);
   const [issuesOnly, setIssuesOnly] = useState(false);
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     queryKey: ["status", characterID],
     queryFn: () => loadCharacterStatus(characterID ? Number(characterID) : 0),
     initialData: { characters: [], main: undefined, headers: [] },
@@ -44,7 +44,18 @@ const CharacterStatus = () => {
           />
         </div>
       </Card.Header>
-      {!isFetching && filteredData.characters.length === 0 ? (
+      {data.characters.some((c) => c.unlinked) && (
+        <Alert variant="danger" className="m-3">
+          {t(
+            "ESI is missing for previously linked characters in Auth. Their ESI authorization may have been revoked. The account owner can re-authorize characters they still own using Add Character.",
+          )}
+        </Alert>
+      )}
+      {isError ? (
+        <Alert variant="danger" className="m-3 text-center">
+          {t("Unable to load character status.")}
+        </Alert>
+      ) : !isFetching && filteredData.characters.length === 0 ? (
         <Alert variant="success" className="m-3 text-center">
           <i className="fa-solid fa-circle-check me-2" />
           {issuesOnly

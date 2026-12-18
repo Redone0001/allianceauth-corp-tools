@@ -2566,6 +2566,8 @@ export interface components {
       ship_name?: string | null;
       /** Active */
       active: boolean;
+      /** Unlinked */
+      unlinked?: boolean | null;
       /** Last Logoff */
       last_logoff?: string | null;
       /** Last Login */

@@ -11,7 +11,11 @@ from django.utils.translation import gettext as _
 # AA Example App
 from corptools import app_settings, models
 from corptools.api import schema
-from corptools.api.helpers import resolve_character, resolve_character_access
+from corptools.api.helpers import (
+    resolve_character,
+    resolve_character_access,
+    unlinked_character_records,
+)
 
 
 class StatusApiEndpoints:
@@ -94,6 +98,17 @@ class StatusApiEndpoints:
             output["characters"] = sorted(
                 output["characters"], reverse=True, key=lambda d: d['sp']
             )
+            ownership = getattr(main, "character_ownership", None)
+            if ownership:
+                # Auth removes ownership when the last refreshable token is
+                # deleted. History lets us flag the missing character without
+                # extending access to its private audit data.
+                for record in unlinked_character_records([ownership.user_id]).order_by("character__character_name"):
+                    output["characters"].append({
+                        "character": record.character,
+                        "active": False,
+                        "unlinked": True,
+                    })
             return 200, output
 
         @api.get(

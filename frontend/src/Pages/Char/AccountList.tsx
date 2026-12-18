@@ -12,6 +12,7 @@ import { Form } from "react-bootstrap";
 const AccountList = () => {
   const { t } = useTranslation();
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [missingEsiOnly, setMissingEsiOnly] = useState(false);
 
   const { data, isFetching } = useQuery({
     queryKey: ["list"],
@@ -71,6 +72,7 @@ const AccountList = () => {
                 }`}
               >
                 {char.character.character_name}
+                {char.unlinked && ` (${t("Character ESI missing")})`}
               </span>
             ))}
           </div>
@@ -90,6 +92,10 @@ const AccountList = () => {
   ];
 
   const pendingApplicants = data?.filter((account) => account.pending_group_applicant);
+  const accounts = pendingOnly ? pendingApplicants : data;
+  const missingEsiAccounts = accounts?.filter((account) =>
+    account.characters?.some((character) => character.unlinked),
+  );
 
   return (
     <>
@@ -102,7 +108,17 @@ const AccountList = () => {
           onChange={(event) => setPendingOnly(event.target.checked)}
         />
       )}
-      <TableWrapper data={pendingOnly ? pendingApplicants : data} {...{ isFetching, columns }} />
+      <Form.Check
+        className="mb-3"
+        id="missing-esi-only"
+        label={t("Only accounts with missing ESI ({{count}})", {
+          count: missingEsiAccounts?.length ?? 0,
+        })}
+        checked={missingEsiOnly}
+        disabled={!data && isFetching}
+        onChange={(event) => setMissingEsiOnly(event.target.checked)}
+      />
+      <TableWrapper data={missingEsiOnly ? missingEsiAccounts : accounts} {...{ isFetching, columns }} />
     </>
   );
 };

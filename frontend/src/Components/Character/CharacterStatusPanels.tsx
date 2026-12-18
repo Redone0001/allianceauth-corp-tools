@@ -21,9 +21,27 @@ const CharacterStatusPanels = ({
   return (
     <div className="d-flex justify-content-around align-items-center flex-row flex-wrap">
       {data?.characters.map((char) => {
+        if (char.unlinked) {
+          return (
+            <PortraitCard
+              key={char.character.character_id}
+              border="danger"
+              character={char.character}
+              heading={char.character.character_name}
+              roundedImages="10"
+              isFetching={isFetching}
+              portaitSize={450}
+            >
+              <Card.Text className="text-center my-3" style={{ width: "450px" }}>
+                <Badge bg="danger">{t("Character ESI missing")}</Badge>
+              </Card.Text>
+            </PortraitCard>
+          );
+        }
         const char_status = char.active ? "success" : "warning";
         return (
           <PortraitCard
+            key={char.character.character_id}
             border={char_status}
             //isFetching={isFetching}
             character={char.character}

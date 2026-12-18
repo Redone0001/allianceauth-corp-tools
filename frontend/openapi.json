@@ -7705,6 +7705,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "unlinked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlinked"
+          },
           "last_logoff": {
             "anyOf": [
               {
