@@ -33,6 +33,8 @@ class MemberAudit(MenuItemHook):
 
             inactive_count = unlinked_character_records([request.user.pk]).count()
             for c in chars:
+                if c.character.is_biomassed:
+                    continue
                 try:
                     if not c.character.characteraudit.is_active():
                         inactive_count += 1

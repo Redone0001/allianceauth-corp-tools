@@ -103,6 +103,21 @@ def get_alts_queryset(main_char):
         return EveCharacter.objects.filter(pk=main_char.pk)
 
 
+def add_unavailable_character_status(account, character):
+    if character.is_biomassed:
+        account.setdefault("biomassed_characters", []).append({
+            "character": character,
+            "active": False,
+            "biomassed": True,
+        })
+    else:
+        account["characters"].append({
+            "character": character,
+            "active": False,
+            "unlinked": True,
+        })
+
+
 def resolve_character(request, character_id, *, read_only_post=False):
     """Resolve character_id=0, check access, return (error, main_char, alts_qs).
 

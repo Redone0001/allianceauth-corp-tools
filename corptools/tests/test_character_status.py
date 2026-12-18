@@ -5,6 +5,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from allianceauth.authentication.models import CharacterOwnership, OwnershipRecord
+from allianceauth.eveonline.models import DOOMHEIM_CORPORATION_ID
 from esi.models import Token
 
 from corptools import app_settings
@@ -133,6 +134,65 @@ class TestUnlinkedCharacterStatus(CorptoolsTestCase):
         self.add_alt_token()
         self.assertTrue(fully_loaded.process_filter(self.user1))
         self.assertTrue(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+
+    def test_biomassed_character_status_and_missing_esi_exemption(self):
+        fully_loaded = FullyLoadedFilter.objects.create(name="ESI loaded", description="Test")
+        self.add_alt_token().delete()
+        _, missing = self.account_status()
+        self.assertTrue(missing[self.char2.character_id]["unlinked"])
+        self.assertFalse(fully_loaded.process_filter(self.user1))
+        self.assertFalse(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+
+        # Auth's next public affiliation update confirms the character has been biomassed.
+        self.char2.corporation_id = DOOMHEIM_CORPORATION_ID
+        self.char2.corporation_name = "Doomheim"
+        self.char2.save(update_fields=["corporation_id", "corporation_name"])
+        self.assertTrue(self.char2.is_biomassed)
+
+        response, status = self.account_status()
+        self.assertNotIn(self.char2.character_id, status)
+        biomassed, = response.json()["biomassed_characters"]
+        self.assertEqual(biomassed["character"]["character_id"], self.char2.character_id)
+        self.assertTrue(biomassed["biomassed"])
+        self.assertFalse(biomassed["active"])
+        self.assertFalse(biomassed["unlinked"])
+        self.assertIsNone(biomassed["isk"])
+        self.assertIsNone(biomassed["last_updates"])
+        account, = self.client.get("/audit/api/account/list").json()
+        self.assertEqual(len(account["characters"]), 1)
+        self.assertEqual(account["biomassed_characters"], [biomassed])
+        menu = MemberAudit()
+        menu.render(response.wsgi_request)
+        self.assertIsNone(menu.count)
+
+        self.assertTrue(fully_loaded.process_filter(self.user1))
+        self.assertTrue(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+        fully_loaded.reversed_logic = True
+        self.assertFalse(fully_loaded.process_filter(self.user1))
+        self.assertFalse(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+
+        output = StringIO()
+        call_command("ct_preview_missing_esi", stdout=output)
+        self.assertIn("Total: 0 account(s), 0 character(s) with missing ESI.", output.getvalue())
+        self.assertTrue(OwnershipRecord.objects.filter(user=self.user1, character=self.char2).exists())
+
+    def test_biomassed_character_is_exempt_even_before_token_cleanup(self):
+        fully_loaded = FullyLoadedFilter.objects.create(name="ESI loaded", description="Test")
+        token = self.add_alt_token()
+        self.ca2.update_timestamps = {}
+        self.ca2.save()
+        self.char2.corporation_id = DOOMHEIM_CORPORATION_ID
+        self.char2.save(update_fields=["corporation_id"])
+
+        response, status = self.account_status()
+        self.assertNotIn(self.char2.character_id, status)
+        biomassed, = response.json()["biomassed_characters"]
+        self.assertTrue(biomassed["biomassed"])
+        self.assertTrue(fully_loaded.process_filter(self.user1))
+        self.assertTrue(fully_loaded.audit_filter([self.user1])[self.user1.pk]["check"])
+        token.delete()
+        response, status = self.account_status()
+        self.assertEqual(response.json()["biomassed_characters"], [biomassed])
 
     def test_fully_loaded_bulk_audit_counts_missing_and_stale_characters(self):
         fully_loaded = FullyLoadedFilter.objects.create(

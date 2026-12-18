@@ -13,6 +13,7 @@ const AccountList = () => {
   const { t } = useTranslation();
   const [pendingOnly, setPendingOnly] = useState(false);
   const [missingEsiOnly, setMissingEsiOnly] = useState(false);
+  const [showBiomassed, setShowBiomassed] = useState(false);
 
   const { data, isFetching } = useQuery({
     queryKey: ["list"],
@@ -51,7 +52,8 @@ const AccountList = () => {
       enableColumnFilter: false,
       cell: (cell) => {
         const active = cell.getValue<number>();
-        const total = cell.row.original.characters?.length ?? 0;
+        const total =
+          cell.row.original.characters?.filter((character) => !character.biomassed).length ?? 0;
         return (
           <span className={active < total ? "text-warning" : "text-success"}>
             {active} / {total}
@@ -64,15 +66,20 @@ const AccountList = () => {
       cell: (props) =>
         props.getValue() ? (
           <div className="d-flex flex-wrap text-center">
-            {props.getValue()!.map((char: components["schemas"]["CharacterStatus"]) => (
+            {props.getValue()!.map((char) => (
               <span
                 key={char.character.character_id}
-                className={`badge mx-1 my-1 text-body padded-label aa-callout-sm aa-callout aa-callout-${
-                  char.active ? "success" : "danger"
-                }`}
+                className={
+                  char.biomassed
+                    ? "badge mx-1 my-1 text-bg-secondary padded-label"
+                    : `badge mx-1 my-1 text-body padded-label aa-callout-sm aa-callout aa-callout-${
+                        char.active ? "success" : "danger"
+                      }`
+                }
               >
                 {char.character.character_name}
                 {char.unlinked && ` (${t("Character ESI missing")})`}
+                {char.biomassed && ` (${t("Biomassed")})`}
               </span>
             ))}
           </div>
@@ -96,6 +103,13 @@ const AccountList = () => {
   const missingEsiAccounts = accounts?.filter((account) =>
     account.characters?.some((character) => character.unlinked),
   );
+  const listedAccounts = missingEsiOnly ? missingEsiAccounts : accounts;
+  const displayedAccounts = showBiomassed
+    ? listedAccounts?.map((account) => ({
+        ...account,
+        characters: [...(account.characters ?? []), ...(account.biomassed_characters ?? [])],
+      }))
+    : listedAccounts;
 
   return (
     <>
@@ -118,7 +132,14 @@ const AccountList = () => {
         disabled={!data && isFetching}
         onChange={(event) => setMissingEsiOnly(event.target.checked)}
       />
-      <TableWrapper data={missingEsiOnly ? missingEsiAccounts : accounts} {...{ isFetching, columns }} />
+      <Form.Check
+        className="mb-3"
+        id="show-biomassed-characters"
+        label={t("Show Biomassed Characters")}
+        checked={showBiomassed}
+        onChange={(event) => setShowBiomassed(event.target.checked)}
+      />
+      <TableWrapper data={displayedAccounts} {...{ isFetching, columns }} />
     </>
   );
 };

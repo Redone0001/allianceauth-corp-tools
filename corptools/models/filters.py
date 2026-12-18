@@ -30,7 +30,7 @@ from django.utils.translation import ngettext_lazy
 
 # Alliance Auth
 from allianceauth.authentication.models import CharacterOwnership
-from allianceauth.eveonline.models import EveAllianceInfo, EveCorporationInfo
+from allianceauth.eveonline.models import EveAllianceInfo, EveCharacter, EveCorporationInfo
 
 from .. import app_settings, providers
 from ..constants.assets import LOCATION_FLAG_CHOICES
@@ -107,8 +107,9 @@ class FullyLoadedFilter(FilterBase):
             if unlinked_character_records([user.pk]).exists():
                 return logic
 
-            character_list = user.character_ownerships.all() \
-                .select_related('character', 'character__characteraudit')
+            character_list = user.character_ownerships.filter(
+                character__in=EveCharacter.objects.exclude_biomassed(),
+            ).select_related('character', 'character__characteraudit')
 
             character_count = character_list.filter(
                 character__characteraudit__isnull=True).count()
@@ -134,8 +135,9 @@ class FullyLoadedFilter(FilterBase):
 
     def audit_filter(self, users):
         logic = self.reversed_logic
-        co = CharacterOwnership.objects.filter(user__in=users).select_related(
-            'user', 'character__characteraudit')
+        co = CharacterOwnership.objects.filter(
+            user__in=users, character__in=EveCharacter.objects.exclude_biomassed(),
+        ).select_related('user', 'character__characteraudit')
         chars = {}
         for c in co:
             if c.user.id not in chars:

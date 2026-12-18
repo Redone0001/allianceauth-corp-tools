@@ -240,11 +240,13 @@ export async function loadCharacterStatus(character_id: number) {
 
   const data: {
     characters: components["schemas"]["CharacterStatus"][];
+    biomassed_characters?: components["schemas"]["CharacterStatus"][];
     main: components["schemas"]["Character"] | undefined;
     headers: string[];
     can_refresh?: boolean | null;
   } = {
     characters: status.characters ?? [],
+    biomassed_characters: status.biomassed_characters ?? [],
     main: status.main,
     headers: headers,
     can_refresh: status.can_refresh,

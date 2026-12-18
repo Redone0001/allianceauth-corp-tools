@@ -36,6 +36,13 @@ describe("AccountList", () => {
         orphan: false,
         pending_group_applicant: true,
         characters: [{ character: otherMain, active: false }],
+        biomassed_characters: [
+          {
+            character: { ...main, character_id: 4, character_name: "Former Alt" },
+            active: false,
+            biomassed: true,
+          },
+        ],
       },
     ]);
 
@@ -51,6 +58,11 @@ describe("AccountList", () => {
 
     const filter = await screen.findByLabelText("Only accounts with missing ESI (1)");
     expect(screen.getByRole("link", { name: "Other Account" })).toBeInTheDocument();
+    expect(screen.queryByText("Former Alt (Biomassed)")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Show Biomassed Characters"));
+    expect(screen.getByText("Former Alt (Biomassed)")).toBeInTheDocument();
+    expect(screen.getByText("0 / 1")).toBeInTheDocument();
+    expect(filter).toHaveAccessibleName("Only accounts with missing ESI (1)");
     await user.click(filter);
     expect(screen.getByRole("link", { name: "Affected Account" })).toBeInTheDocument();
     expect(screen.getByText("Missing Alt (Character ESI missing)")).toBeInTheDocument();

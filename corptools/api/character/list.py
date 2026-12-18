@@ -13,7 +13,7 @@ from allianceauth.eveonline.models import EveCharacter
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import pending_group_join_requests
+from corptools.api.helpers import add_unavailable_character_status, pending_group_join_requests
 from corptools.managers import unlinked_character_records
 
 
@@ -61,15 +61,19 @@ class ListApiEndpoints:
                         output[main.character_id] = {
                             "main": main,
                             "pending_group_applicant": char.pending_group_applicant,
-                            "characters": []
+                            "characters": [],
+                            "biomassed_characters": [],
                         }
+                    character_ids.append(c.character.character_id)
+                    if c.character.is_biomassed:
+                        add_unavailable_character_status(output[main.character_id], c.character)
+                        continue
                     active = False
                     try:
                         # active = c.character.characteraudit.is_active()
                         active = c.character.characteraudit.active
                     except models.CharacterAudit.DoesNotExist:
                         pass
-                    character_ids.append(c.character.character_id)
                     output[main.character_id]["characters"].append(
                         {
                             "character": c.character,
@@ -77,12 +81,12 @@ class ListApiEndpoints:
                         }
                     )
 
-            for record in unlinked_character_records(account_mains.keys()).order_by("character__character_name"):
-                output[account_mains[record.user_id]]["characters"].append({
-                    "character": record.character,
-                    "active": False,
-                    "unlinked": True,
-                })
+            for record in unlinked_character_records(
+                account_mains.keys(), include_biomassed=True,
+            ).order_by("character__character_name"):
+                add_unavailable_character_status(output[account_mains[record.user_id]], record.character)
+                if record.character.is_biomassed:
+                    character_ids.append(record.character.character_id)
 
             if orphans:
                 orphans = models.CharacterAudit.objects.visible_to(
@@ -96,6 +100,11 @@ class ListApiEndpoints:
                     .prefetch_related('character__character_ownership__user__character_ownerships__character__characteraudit')\
 
                 for char in orphans:
+                    if char.character.is_biomassed:
+                        account = {"main": char.character, "orphan": True, "characters": []}
+                        add_unavailable_character_status(account, char.character)
+                        output[char.character.character_id] = account
+                        continue
                     try:
                         main = char.character.character_ownership.user.profile.main_character
                         if main.character_id not in output:

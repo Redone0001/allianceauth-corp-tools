@@ -12,16 +12,19 @@ from . import app_settings, providers
 logger = get_extension_logger(__name__)
 
 
-def unlinked_character_records(user_ids):
+def unlinked_character_records(user_ids, *, include_biomassed=False):
     """Find characters last linked to these accounts that have lost ownership."""
     latest_record = OwnershipRecord.objects.filter(
         character_id=models.OuterRef("character_id"),
     ).order_by("-created", "-pk").values("pk")[:1]
-    return OwnershipRecord.objects.filter(
+    records = OwnershipRecord.objects.filter(
         user_id__in=user_ids,
         character__character_ownership__isnull=True,
         pk=models.Subquery(latest_record),
     ).select_related("character")
+    if not include_biomassed:
+        records = records.filter(character__in=EveCharacter.objects.exclude_biomassed())
+    return records
 
 
 class EveNameManager(models.Manager):

@@ -29,7 +29,7 @@ const CharacterStatusTable = ({
     columnHelper.accessor("last_login", {
       header: t("Last Login"),
       cell: (cell) => {
-        if (cell.row.original.unlinked) return "—";
+        if (cell.row.original.unlinked || cell.row.original.biomassed) return "—";
         const date = cell.getValue();
         return date ? <TimeAgo date={date} /> : t("Never");
       },
@@ -37,7 +37,7 @@ const CharacterStatusTable = ({
     columnHelper.accessor("last_logoff", {
       header: t("Last Logoff"),
       cell: (cell) => {
-        if (cell.row.original.unlinked) return "—";
+        if (cell.row.original.unlinked || cell.row.original.biomassed) return "—";
         const date = cell.getValue();
         return date ? <TimeAgo date={date} /> : t("Never");
       },
@@ -60,6 +60,9 @@ const CharacterStatusTable = ({
     columnHelper.accessor("active", {
       header: t("Active"),
       cell: (cell) => {
+        if (cell.row.original.biomassed) {
+          return <Badge bg="secondary">{t("Biomassed")}</Badge>;
+        }
         if (cell.row.original.unlinked) {
           return <Badge bg="danger">{t("Character ESI missing")}</Badge>;
         }
@@ -84,7 +87,7 @@ const CharacterStatusTable = ({
       columnHelper.accessor(`last_updates.${h}`, {
         header: h,
         cell: (cell) => {
-          if (cell.row.original.unlinked) return "—";
+          if (cell.row.original.unlinked || cell.row.original.biomassed) return "—";
           return cell.getValue() ? <TimeAgo date={cell.getValue() as string} /> : t("Never");
         },
       }),

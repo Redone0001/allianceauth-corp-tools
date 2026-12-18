@@ -7611,6 +7611,20 @@
             "title": "Characters",
             "type": "array"
           },
+          "biomassed_characters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CharacterStatus"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biomassed Characters"
+          },
           "main": {
             "$ref": "#/components/schemas/Character"
           },
@@ -7715,6 +7729,17 @@
               }
             ],
             "title": "Unlinked"
+          },
+          "biomassed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biomassed"
           },
           "last_logoff": {
             "anyOf": [

@@ -82,6 +82,7 @@ class CharacterStatus(Schema):
     ship_name: Optional[str] = None
     active: bool
     unlinked: Optional[bool] = None
+    biomassed: Optional[bool] = None
     last_logoff: Optional[datetime] = None
     last_login: Optional[datetime] = None
     total_logins: Optional[int] = None
@@ -90,6 +91,7 @@ class CharacterStatus(Schema):
 
 class AccountStatus(Schema):
     characters: List[CharacterStatus] = None
+    biomassed_characters: Optional[List[CharacterStatus]] = None
     main: Character
     orphan: bool = False
     pending_group_applicant: bool = False

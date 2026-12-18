@@ -21,11 +21,12 @@ const CharacterStatusPanels = ({
   return (
     <div className="d-flex justify-content-around align-items-center flex-row flex-wrap">
       {data?.characters.map((char) => {
-        if (char.unlinked) {
+        if (char.unlinked || char.biomassed) {
+          const variant = char.biomassed ? "secondary" : "danger";
           return (
             <PortraitCard
               key={char.character.character_id}
-              border="danger"
+              border={variant}
               character={char.character}
               heading={char.character.character_name}
               roundedImages="10"
@@ -33,7 +34,9 @@ const CharacterStatusPanels = ({
               portaitSize={450}
             >
               <Card.Text className="text-center my-3" style={{ width: "450px" }}>
-                <Badge bg="danger">{t("Character ESI missing")}</Badge>
+                <Badge bg={variant}>
+                  {char.biomassed ? t("Biomassed") : t("Character ESI missing")}
+                </Badge>
               </Card.Text>
             </PortraitCard>
           );

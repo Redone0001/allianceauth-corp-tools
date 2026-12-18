@@ -52,4 +52,46 @@ describe("CharacterStatus", () => {
     expect(screen.getByText("Character ESI missing")).toHaveClass("bg-danger");
     expect(screen.queryByText("No issues found — all characters are active.")).not.toBeInTheDocument();
   });
+
+  it("shows biomassed characters on request without treating them as ESI issues", async () => {
+    const main = {
+      character_id: 1,
+      character_name: "Main Character",
+      corporation_id: 10,
+      corporation_name: "Corp",
+    };
+    vi.mocked(loadCharacterStatus).mockResolvedValue({
+      main,
+      headers: [],
+      characters: [{ character: main, active: true }],
+      biomassed_characters: [
+        {
+          character: { ...main, character_id: 2, character_name: "Former Alt" },
+          active: false,
+          biomassed: true,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CharacterStatus />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Main Character");
+    expect(screen.queryByText("Former Alt")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Show Biomassed Characters"));
+    expect(screen.getByText("Former Alt").closest(".card")).toHaveClass("border-secondary");
+    expect(screen.getByText("Biomassed")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Display in Table Format"));
+    expect(screen.getByText("Biomassed")).toHaveClass("bg-secondary");
+    await user.click(screen.getByLabelText("Only Show Issues"));
+    expect(screen.queryByText("Former Alt")).not.toBeInTheDocument();
+    expect(screen.getByText("No issues found — all characters are active.")).toBeInTheDocument();
+  });
 });

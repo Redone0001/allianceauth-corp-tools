@@ -2537,6 +2537,8 @@ export interface components {
     AccountStatus: {
       /** Characters */
       characters?: components["schemas"]["CharacterStatus"][];
+      /** Biomassed Characters */
+      biomassed_characters?: components["schemas"]["CharacterStatus"][] | null;
       main: components["schemas"]["Character"];
       /**
        * Orphan
@@ -2568,6 +2570,8 @@ export interface components {
       active: boolean;
       /** Unlinked */
       unlinked?: boolean | null;
+      /** Biomassed */
+      biomassed?: boolean | null;
       /** Last Logoff */
       last_logoff?: string | null;
       /** Last Login */

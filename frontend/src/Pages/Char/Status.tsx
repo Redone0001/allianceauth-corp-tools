@@ -13,6 +13,7 @@ const CharacterStatus = () => {
   const { characterID } = useParams();
   const [table, setTable] = useState(false);
   const [issuesOnly, setIssuesOnly] = useState(false);
+  const [showBiomassed, setShowBiomassed] = useState(false);
   const { data, isFetching, isError } = useQuery({
     queryKey: ["status", characterID],
     queryFn: () => loadCharacterStatus(characterID ? Number(characterID) : 0),
@@ -21,19 +22,28 @@ const CharacterStatus = () => {
 
   const filteredData = {
     ...data,
-    characters: issuesOnly ? data.characters.filter((c) => !c.active) : data.characters,
+    characters: issuesOnly
+      ? data.characters.filter((c) => !c.active)
+      : [...data.characters, ...(showBiomassed ? (data.biomassed_characters ?? []) : [])],
   };
 
   return (
     <>
       <Card.Header className="text-end">
-        <div className="d-flex justify-content-end gap-3">
+        <div className="d-flex flex-wrap justify-content-end gap-3">
           <Form.Check
             type="switch"
             id="issues-switch"
             label={t("Only Show Issues")}
             onChange={(event) => setIssuesOnly(event.target.checked)}
             defaultChecked={issuesOnly}
+          />
+          <Form.Check
+            type="switch"
+            id="biomassed-switch"
+            label={t("Show Biomassed Characters")}
+            onChange={(event) => setShowBiomassed(event.target.checked)}
+            checked={showBiomassed}
           />
           <Form.Check
             type="switch"

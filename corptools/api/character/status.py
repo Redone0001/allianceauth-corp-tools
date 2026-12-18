@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from corptools import app_settings, models
 from corptools.api import schema
 from corptools.api.helpers import (
+    add_unavailable_character_status,
     resolve_character,
     resolve_character_access,
 )
@@ -48,10 +49,14 @@ class StatusApiEndpoints:
             characters = characters.select_related(
                 'characteraudit', "characteraudit__location")
             output = {"characters": [],
+                      "biomassed_characters": [],
                       "main": main,
                       "can_refresh": can_refresh,
                       }
             for character in characters:
+                if character.is_biomassed:
+                    add_unavailable_character_status(output, character)
+                    continue
                 last_login = None
                 last_logout = None
                 total_logins = 0
@@ -103,12 +108,10 @@ class StatusApiEndpoints:
                 # Auth removes ownership when the last refreshable token is
                 # deleted. History lets us flag the missing character without
                 # extending access to its private audit data.
-                for record in unlinked_character_records([ownership.user_id]).order_by("character__character_name"):
-                    output["characters"].append({
-                        "character": record.character,
-                        "active": False,
-                        "unlinked": True,
-                    })
+                for record in unlinked_character_records(
+                    [ownership.user_id], include_biomassed=True,
+                ).order_by("character__character_name"):
+                    add_unavailable_character_status(output, record.character)
             return 200, output
 
         @api.get(
