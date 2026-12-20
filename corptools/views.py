@@ -136,7 +136,6 @@ def add_corp_section(request, *args, **kwargs):
     moons = request.GET.get('m', False)
     pocos = request.GET.get('p', False)
     contracts = request.GET.get('c', False)
-    industry_jobs = request.GET.get('i', False)
     sovereignty = request.GET.get('sov', False)
 
     # if we're coming back from SSO with a new token, return it
@@ -159,7 +158,11 @@ def add_corp_section(request, *args, **kwargs):
             request, f"Update Tasks for `{corp.corporation_name}` added to queue.")
         return redirect("{}#status".format(reverse('corptools:corp_react')))
 
-    scopes = app_settings._corp_scopes_base + app_settings._corp_scopes_tracking
+    scopes = (
+        app_settings._corp_scopes_base
+        + app_settings._corp_scopes_tracking
+        + app_settings._corp_scopes_industry_jobs
+    )
 
     if structures:
         scopes += app_settings._corp_scopes_structures
@@ -182,9 +185,6 @@ def add_corp_section(request, *args, **kwargs):
 
     if contracts:
         scopes += app_settings._corp_scopes_contracts
-
-    if industry_jobs:
-        scopes += app_settings._corp_scopes_industry_jobs
 
     if sovereignty:
         scopes += app_settings._corp_scopes_sov

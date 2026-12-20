@@ -348,7 +348,6 @@ _corp_scopes_moons = [
 _corp_scopes_wallets = [
     'esi-wallet.read_corporation_wallets.v1',
     'esi-markets.read_corporation_orders.v1',
-    'esi-industry.read_corporation_jobs.v1',
     'esi-corporations.read_divisions.v1',
 ]
 
@@ -377,7 +376,8 @@ _corp_scopes_sov = [
 
 CORP_REQUIRED_SCOPES = _corp_scopes_base + _corp_scopes_tracking + \
     _corp_scopes_structures + _corp_scopes_moons + \
-    _corp_scopes_wallets + _corp_scopes_assets + _corp_scopes_sov
+    _corp_scopes_wallets + _corp_scopes_industry_jobs + \
+    _corp_scopes_assets + _corp_scopes_sov
 
 CT_BETA_UI = getattr(
     settings,

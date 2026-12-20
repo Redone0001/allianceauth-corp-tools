@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import CorpAddToken from "./CorpAddToken";
 
 describe("CorpAddToken", () => {
-  it("defaults Structures and Starbases checked and requires Member Tracking", () => {
+  it("defaults Structures and Starbases checked and requires Member Tracking and Industry Jobs", () => {
     render(<CorpAddToken />);
     fireEvent.click(screen.getByRole("button", { name: "Add Token" }));
 
@@ -15,7 +15,8 @@ describe("CorpAddToken", () => {
     expect(screen.getByLabelText("Member Tracking")).toBeChecked();
     expect(screen.getByLabelText("Member Tracking")).toBeDisabled();
     expect(screen.getByLabelText("Contracts")).not.toBeChecked();
-    expect(screen.getByLabelText("Industry Jobs")).not.toBeChecked();
+    expect(screen.getByLabelText("Industry Jobs")).toBeChecked();
+    expect(screen.getByLabelText("Industry Jobs")).toBeDisabled();
     expect(screen.getByLabelText("Sov Structures")).not.toBeChecked();
   });
 

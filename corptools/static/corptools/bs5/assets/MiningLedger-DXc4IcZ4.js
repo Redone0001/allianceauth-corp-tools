@@ -1,2 +1,0 @@
-import{T as e,a as t}from"./@app-libs-KHrSZefo.js";import{E as n}from"./@react-libs-IHAnDI9S.js";import{Jt as r,et as i}from"./index-Lqtid0I9.js";import{t as a}from"./LedgerGraph-CyYw1bpU.js";var o=e(),s=()=>{let{characterID:e}=n(),{data:s}=t({queryKey:[`mining-ledger`,e],queryFn:()=>r(Number(e))});return s?(0,o.jsx)(a,{data:s}):(0,o.jsx)(i,{})};export{s as default};
-//# sourceMappingURL=MiningLedger-DXc4IcZ4.js.map

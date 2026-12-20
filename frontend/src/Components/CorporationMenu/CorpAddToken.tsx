@@ -92,11 +92,10 @@ function CorpAddToken() {
 
             <Form.Check
               type="checkbox"
-              defaultChecked={false}
-              //   inline={true}
               id="i"
-              name="i"
               label={t("Industry Jobs")}
+              checked
+              disabled
             />
 
             <Form.Check
