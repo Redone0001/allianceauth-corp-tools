@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Button, Table } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
-import type { Dashboard, Dimension } from "../../../api/industry";
+import type { Dashboard } from "../../../api/industry";
 import { utcTime } from "./format";
 import styles from "./Industry.module.css";
 
@@ -14,15 +14,8 @@ export default function JobTable({
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState<number>();
-  const { jobs, breakdowns, page, page_size: size, totals } = data;
+  const { jobs, page, page_size: size, totals } = data;
   const pages = Math.ceil(totals.jobs / size);
-  const names = new Map(
-    (Object.keys(breakdowns) as Dimension[]).map((field) => [
-      field,
-      new Map(breakdowns[field].map((group) => [group.key, group.name])),
-    ]),
-  );
-  const name = (field: Dimension, key: number | string | null) => names.get(field)?.get(key ?? 0);
   return (
     <section className={styles.panel}>
       <div className={styles.header}>
@@ -68,8 +61,8 @@ export default function JobTable({
         <tbody>
           {jobs.map((job) => {
             const open = expanded === job.job_id;
-            const product = name("product_type_id", job.product_type_id);
-            const blueprint = name("blueprint_type_id", job.blueprint_type_id);
+            const product = job.names.product_type_id;
+            const blueprint = job.names.blueprint_type_id;
             return (
               <Fragment key={job.job_id}>
                 <tr className={styles.job}>
@@ -82,7 +75,7 @@ export default function JobTable({
                     >
                       <span aria-hidden="true">{open ? "▾" : "▸"}</span>
                       <span>
-                        {name("activity_id", job.activity_id)}
+                        {job.names.activity_id}
                         <small>#{job.job_id}</small>
                       </span>
                     </button>
@@ -92,12 +85,12 @@ export default function JobTable({
                     <small>{job.product_type_id ? blueprint : product}</small>
                   </td>
                   <td data-label={t("Installer / Corporation")}>
-                    {name("installer_id", job.installer_id)}
-                    <small>{name("corporation_id", job.corporation_id)}</small>
+                    {job.names.installer_id}
+                    <small>{job.names.corporation_id}</small>
                   </td>
                   <td data-label={t("Facility / System")}>
-                    {name("facility_id", job.facility_id)}
-                    <small>{name("system_id", job.system_id)}</small>
+                    {job.names.facility_id}
+                    <small>{job.names.system_id}</small>
                   </td>
                   <td data-label={t("Runs")} className="text-end">
                     {job.runs.toLocaleString()}
@@ -107,7 +100,7 @@ export default function JobTable({
                   </td>
                   <td>
                     <span className={styles.status} data-state={job.state}>
-                      {name("state", job.state)}
+                      {job.names.state}
                     </span>
                     <small>
                       {job.completed_date && job.state !== "undated"
@@ -122,7 +115,7 @@ export default function JobTable({
                       <dl className={styles.detail}>
                         <div>
                           <dt>{t("Source")}</dt>
-                          <dd>{name("source", job.source)}</dd>
+                          <dd>{job.names.source}</dd>
                         </div>
                         <div>
                           <dt>{t("Stored status")}</dt>

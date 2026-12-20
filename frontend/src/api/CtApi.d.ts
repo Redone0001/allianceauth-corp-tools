@@ -3753,6 +3753,21 @@ export interface components {
        * @default 1
        */
       page: number;
+      /**
+       * Group By
+       * @default activity_id
+       */
+      group_by: string;
+      /**
+       * Group Page
+       * @default 1
+       */
+      group_page: number;
+      /**
+       * Search
+       * @default
+       */
+      search: string;
       /** Activity Id */
       activity_id?: number | null;
       /** Product Type Id */
@@ -3833,6 +3848,12 @@ export interface components {
       /** Trend */
       trend: components["schemas"]["IndustryPeriod"][];
       breakdowns: components["schemas"]["IndustryBreakdowns"];
+      /** Group Counts */
+      group_counts: {
+        [key: string]: number;
+      };
+      /** Group Size */
+      group_size: number;
       /** Jobs */
       jobs: components["schemas"]["IndustryJob"][];
       /** Page */
@@ -3895,6 +3916,10 @@ export interface components {
       end_date: string;
       /** Completed Date */
       completed_date: string | null;
+      /** Names */
+      names: {
+        [key: string]: string;
+      };
     };
     /** IndustryPeriod */
     IndustryPeriod: {
@@ -7839,6 +7864,9 @@ export interface operations {
       query?: {
         days?: number;
         page?: number;
+        group_by?: string;
+        group_page?: number;
+        search?: string;
         activity_id?: number | null;
         product_type_id?: number | null;
         blueprint_type_id?: number | null;

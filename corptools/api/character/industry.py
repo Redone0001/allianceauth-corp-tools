@@ -1,18 +1,22 @@
 """Global industry activity, read entirely from the two audit job tables."""
 
+import logging
+from array import array
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
-from heapq import heappush, heappushpop
-from itertools import groupby
+from hashlib import sha256
+from itertools import groupby, islice
 from operator import itemgetter
 from typing import Optional
 
 from eve_sde.models import ItemType, NPCStation
 from ninja import Field, NinjaAPI, Query, Schema
 
-from django.db.models import F, Q, Value
+from django.core.cache import cache
+from django.db import connection
+from django.db.models import F, Q, Subquery, Value
 from django.utils import timezone
-from django.utils.translation import gettext as _
+from django.utils.translation import get_language, gettext as _
 
 from allianceauth.eveonline.models import EveCharacter
 
@@ -20,7 +24,12 @@ from corptools import models
 from corptools.api import schema
 from corptools.api.helpers import can_view_industry, has_corp_manager_permission
 
+logger = logging.getLogger(__name__)
+
+CACHE_SECONDS = 60
 PAGE_SIZE = 25
+GROUP_SIZE = 25
+BATCH_SIZE = 4096
 OPEN = ("active", "ready", "paused")
 JOB_FIELDS = (
     "pk", "job_id", "activity_id", "product_type_id", "blueprint_type_id",
@@ -32,6 +41,9 @@ JOB_FIELDS = (
 class IndustryFilters(Schema):
     days: int = Field(30, ge=0, le=365)  # 0 selects all stored history
     page: int = Field(1, ge=1)
+    group_by: str = Field("activity_id", max_length=32)
+    group_page: int = Field(1, ge=1)
+    search: str = Field("", max_length=100)
     activity_id: Optional[int] = None
     product_type_id: Optional[int] = None
     blueprint_type_id: Optional[int] = None
@@ -46,23 +58,21 @@ class IndustryFilters(Schema):
 def _checks(audits, key):
     """Include checks of visible audits with no jobs in the coverage figures."""
     checks = {}
-    visible = 0
-    for audit in audits.only("update_timestamps").iterator():
-        visible += 1
+    for pk, value in audits.values_list("pk", f"update_timestamps__{key}").iterator():
         try:
-            checked = audit.get_update_time(key)
+            checked = datetime.fromisoformat(value) if value else None
         except (ValueError, TypeError):
-            continue
-        if checked and timezone.is_aware(checked):
-            checks[audit.pk] = checked
+            checked = None
+        # The cache scope must include audits without a recorded sync too.
+        checks[pk] = checked if checked and timezone.is_aware(checked) else None
+    known = [stamp for stamp in checks.values() if stamp]
     return checks, {
-        "visible": visible, "checked": len(checks),
-        "oldest": min(checks.values(), default=None),
-        "latest": max(checks.values(), default=None),
+        "visible": len(checks), "checked": len(known),
+        "oldest": min(known, default=None), "latest": max(known, default=None),
     }
 
 
-def _visible_rows(user, since, now):
+def _visible_sources(user, now):
     """Constrain both sides before looking for overlapping EVE job IDs."""
     personal = models.CharacterIndustryJob.objects.none()
     corporate = models.CorporationIndustryJob.objects.none()
@@ -83,28 +93,56 @@ def _visible_rows(user, since, now):
         }
         corporate = models.CorporationIndustryJob.objects.filter(corporation__in=corporations, start_date__lte=now)
 
-    # Resolve distinct facility IDs once so even the full history can be
-    # summarized without retaining every job to perform the location join.
-    facility_ids = personal.values_list("facility_id", flat=True).distinct().union(
-        corporate.values_list("facility_id", flat=True).distinct(),
-    )
+    return personal, corporate, checks, coverage, corp_info
+
+
+def _batches(items):
+    batch_size = min(BATCH_SIZE, connection.features.max_query_params or BATCH_SIZE)
+    items = iter(items)
+    while batch := list(islice(items, batch_size)):
+        yield batch
+
+
+class _CandidateIDs(Subquery):
+    # Put the UNION behind a derived table. MySQL/MariaDB can materialize it
+    # independently of the outer row. IN already handles repeated IDs.
+    template = "(SELECT * FROM (%(subquery)s) AS industry_candidates)"
+
+
+def _candidate_ids(personal, corporate, since, now, filters):
+    # Restrict candidate IDs early. Recheck all filters after merging so a
+    # conflicting duplicate can never change the meaning of a filter.
+    criteria = Q()
     if since:
-        # Select candidate IDs, not individual rows. An old delivered copy
-        # can settle a stale active job even outside the reporting period.
-        recent = (
+        criteria &= (
             Q(status__in=OPEN) | Q(start_date__gte=since) | Q(completed_date__gte=since)
             | Q(completed_date__isnull=True, end_date__range=(since, now))
         )
-        candidates = personal.filter(recent).values("job_id").union(
-            corporate.filter(recent).values("job_id"), all=True,
-        )
-        personal = personal.filter(job_id__in=candidates)
-        corporate = corporate.filter(job_id__in=candidates)
+    for field in ("activity_id", "product_type_id", "blueprint_type_id", "facility_id", "installer_id"):
+        value = getattr(filters, field)
+        if value is not None:
+            criteria &= Q(**{field: value})
+    if not criteria:
+        return None
+    ids = personal.filter(criteria).values_list("job_id", flat=True).union(
+        corporate.filter(criteria).values_list("job_id", flat=True), all=True,
+    )
+    return _CandidateIDs(ids)
 
-    rows = personal.values(*JOB_FIELDS, audit_pk=F("character_id"), source=Value("character")).union(
-        corporate.values(*JOB_FIELDS, audit_pk=F("corporation_id"), source=Value("corporation")), all=True,
+
+def _rows(personal, corporate, ids):
+    # Every visible copy of each selected ID participates, including old
+    # deliveries which supersede an apparently open job in the other source.
+    if ids is not None:
+        personal = personal.filter(job_id__in=ids)
+        corporate = corporate.filter(job_id__in=ids)
+    return personal.values(
+        *JOB_FIELDS, audit_pk=F("character_id"), source=Value("character"),
+    ).union(
+        corporate.values(
+            *JOB_FIELDS, audit_pk=F("corporation_id"), source=Value("corporation"),
+        ), all=True,
     ).order_by("job_id")
-    return rows, checks, coverage, corp_info, set(facility_ids)
 
 
 def _merge(copies, checks, corp_info):
@@ -183,16 +221,20 @@ def _locations(ids):
 
 def _labels(groups, facilities, systems, corporations):
     types = groups["product_type_id"].keys() | groups["blueprint_type_id"].keys()
-    type_names = dict(ItemType.objects.filter(pk__in=types).values_list("pk", "name"))
+    type_names = {}
+    for batch in _batches(types):
+        type_names.update(ItemType.objects.filter(pk__in=batch).values_list("pk", "name"))
     installer_ids = groups["installer_id"].keys()
     # The installer ID is part of the visible job. Only resolve that public
     # name, never the character's main, account or current corporation.
-    installers = dict(models.EveName.objects.filter(
-        eve_id__in=installer_ids, category=models.EveName.CHARACTER,
-    ).values_list("eve_id", "name"))
-    installers.update(EveCharacter.objects.filter(
-        character_id__in=installer_ids,
-    ).values_list("character_id", "character_name"))
+    installers = {}
+    for batch in _batches(installer_ids):
+        installers.update(models.EveName.objects.filter(
+            eve_id__in=batch, category=models.EveName.CHARACTER,
+        ).values_list("eve_id", "name"))
+        installers.update(EveCharacter.objects.filter(
+            character_id__in=batch,
+        ).values_list("character_id", "character_name"))
     return {
         "activity_id": ({
             1: _("Manufacturing"), 3: _("Time efficiency research"),
@@ -230,16 +272,32 @@ def _add(counts, job):
         counts["reporting_jobs"] += 1
 
 
-def _breakdowns(groups, labels):
-    breakdowns = {}
-    for field, counts in groups.items():
-        names, fallback = labels[field]
-        rows = []
-        for key, values in counts.items():
-            name = names.get(key) or (f"{fallback} #{key}" if key else fallback)
-            rows.append({"key": key, "name": name, **values})
-        breakdowns[field] = sorted(rows, key=lambda row: (-row["jobs"], row["name"], row["key"]))
-    return breakdowns
+def _name(labels, field, key):
+    names, fallback = labels[field]
+    return names.get(key) or (f"{fallback} #{key}" if key else fallback)
+
+
+def _breakdowns(summary, filters):
+    # Return only one display page per dimension. Search still covers all
+    # authorized groups, including the ones beyond the first page.
+    result = {}
+    term = filters.search.strip().casefold()
+    labels = summary["labels"]
+    for field, counts in summary["groups"].items():
+        offset = 0
+        if field == filters.group_by and not term:
+            offset = min(len(counts), (filters.group_page - 1) * GROUP_SIZE)
+        keys = summary["order"][field]
+        if term:
+            keys = (
+                key for key in keys
+                if term in str(key).casefold() or term in _name(labels, field, key).casefold()
+            )
+        result[field] = [
+            {"key": key, "name": _name(labels, field, key), **counts[key]}
+            for key in islice(keys, offset, offset + GROUP_SIZE)
+        ]
+    return result
 
 
 def _trend(started, delivered, since, today, monthly):
@@ -252,7 +310,7 @@ def _trend(started, delivered, since, today, monthly):
     return periods
 
 
-def industry_dashboard(user, filters, now):
+def _summarize(personal, corporate, checks, corp_info, filters, criteria, now):
     since = None
     if filters.days:
         since = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=filters.days - 1)
@@ -262,45 +320,101 @@ def industry_dashboard(user, filters, now):
         day = timestamp.date()
         return day.replace(day=1) if monthly else day
 
-    rows, checks, coverage, corp_info, facility_ids = _visible_rows(user, since, now)
-    facilities, systems, by_facility = _locations(facility_ids)
-    criteria = filters.model_dump(exclude_none=True, exclude={"days", "page"})
+    ids = _candidate_ids(personal, corporate, since, now, filters)
+    rows = _rows(personal, corporate, ids)
     first_day = since.date() if since else now.date()
     totals = _counts()
     groups = {field: defaultdict(_counts) for field in schema.IndustryBreakdowns.model_fields}
     started, delivered = Counter(), Counter()
-    latest = []
-    limit = filters.page * PAGE_SIZE
-    for job in _jobs_in_period(rows, checks, corp_info, since, now):
-        job["system_id"] = by_facility.get(job["facility_id"])
-        if any((job[key] or 0) != value for key, value in criteria.items()):
-            continue
+    facilities, systems, by_facility = {}, {}, {}
+    ordered = []
+    for jobs in _batches(_jobs_in_period(rows, checks, corp_info, since, now)):
+        # Resolve only facilities present in the selected window, once per
+        # request even for unresolved structures.
+        missing = {job["facility_id"] for job in jobs} - by_facility.keys()
+        if missing:
+            names, system_names, mapping = _locations(missing)
+            facilities.update(names)
+            systems.update(system_names)
+            by_facility.update(dict.fromkeys(missing))
+            by_facility.update(mapping)
 
-        _add(totals, job)
-        for field, counts in groups.items():
-            _add(counts[job[field] or 0], job)
-        if not since:
-            first_day = min(first_day, job["start_date"].date())
-        if not since or job["start_date"] >= since:
-            started[bucket(job["start_date"])] += 1
-        if job["state"] == "delivered" and (not since or job["completed_date"] >= since):
-            delivered[bucket(job["completed_date"])] += 1
+        for job in jobs:
+            job["system_id"] = by_facility[job["facility_id"]]
+            if criteria and any((job[key] or 0) != value for key, value in criteria.items()):
+                continue
+            _add(totals, job)
+            for field, counts in groups.items():
+                _add(counts[job[field] or 0], job)
+            if not since:
+                first_day = min(first_day, job["start_date"].date())
+            if not since or job["start_date"] >= since:
+                started[bucket(job["start_date"])] += 1
+            if job["state"] == "delivered" and (not since or job["completed_date"] >= since):
+                delivered[bucket(job["completed_date"])] += 1
+            ordered.append((job["completed_date"] or job["start_date"], job["job_id"]))
 
-        # Keep only the newest rows needed for the requested page. The job
-        # ID breaks timestamp ties deterministically across page requests.
-        entry = (job["completed_date"] or job["start_date"], job["job_id"], job)
-        if len(latest) < limit:
-            heappush(latest, entry)
-        else:
-            heappushpop(latest, entry)
-
+    # Only compact IDs survive pagination. Fetch the 25 detail rows through
+    # the current visibility querysets, even on a cache hit.
+    ordered.sort(reverse=True)
+    job_ids = array("q", (job_id for _, job_id in ordered))
+    del ordered
     labels = _labels(groups, facilities, systems, dict(corp_info.values()))
-    page = sorted(latest, reverse=True)[limit - PAGE_SIZE:]
+    order = {
+        field: sorted(counts, key=lambda key: (-counts[key]["jobs"], _name(labels, field, key), key))
+        for field, counts in groups.items()
+    }
     return {
-        "as_of": now, "since": first_day, **coverage,
-        "totals": totals, "breakdowns": _breakdowns(groups, labels),
+        "as_of": now, "since": first_day, "totals": totals, "groups": groups,
         "trend": _trend(started, delivered, first_day, now.date(), monthly),
-        "jobs": [entry[2] for entry in page], "page": filters.page, "page_size": PAGE_SIZE,
+        "job_ids": job_ids, "by_facility": by_facility, "labels": labels, "order": order,
+    }
+
+
+def _cache_key(user, checks, corp_info, days, criteria, now):
+    # Recompute membership every time. Include the precise visible owners,
+    # their industry sync times and the UTC day. Pages and search share totals.
+    scope = [(source, sorted(owners.items())) for source, owners in checks.items()]
+    key = (user.pk, get_language(), now.date(), days, criteria, scope, sorted(corp_info.items()))
+    return "corptools:industry:v1:" + sha256(repr(key).encode()).hexdigest()
+
+
+def industry_dashboard(user, filters, now, *, reuse=False):
+    personal, corporate, checks, coverage, corp_info = _visible_sources(user, now)
+    criteria = filters.model_dump(include=set(schema.IndustryBreakdowns.model_fields), exclude_none=True)
+    key = _cache_key(user, checks, corp_info, filters.days, criteria, now)
+    summary = None
+    if reuse:
+        try:
+            summary = cache.get(key)
+        except Exception:
+            logger.warning("Industry summary cache unavailable", exc_info=True)
+    if summary is None:
+        summary = _summarize(personal, corporate, checks, corp_info, filters, criteria, now)
+        try:
+            cache.set(key, summary, CACHE_SECONDS)
+        except Exception:
+            logger.warning("Could not cache industry summary", exc_info=True)
+
+    offset = (filters.page - 1) * PAGE_SIZE
+    ids = summary["job_ids"][offset:offset + PAGE_SIZE]
+    page = {}
+    if ids and not filters.search:
+        rows = _rows(personal, corporate, list(ids))
+        for job in _jobs_in_period(rows, checks, corp_info, None, summary["as_of"]):
+            job["system_id"] = summary["by_facility"].get(job["facility_id"])
+            job["names"] = {
+                field: _name(summary["labels"], field, job[field] or 0) for field in summary["groups"]
+            }
+            page[job["job_id"]] = job
+    return {
+        "as_of": summary["as_of"], "since": summary["since"], **coverage,
+        "totals": summary["totals"], "trend": summary["trend"],
+        "breakdowns": _breakdowns(summary, filters),
+        "group_counts": {field: len(counts) for field, counts in summary["groups"].items()},
+        "group_size": GROUP_SIZE,
+        "jobs": [page[job_id] for job_id in ids if job_id in page],
+        "page": filters.page, "page_size": PAGE_SIZE,
     }
 
 
@@ -313,4 +427,7 @@ class IndustryApiEndpoints:
         def get_industry_dashboard(request, filters: Query[IndustryFilters]):
             if not can_view_industry(request.user):
                 return 403, {"detail": _("Permission Denied")}
-            return industry_dashboard(request.user, filters, timezone.now())
+            return industry_dashboard(
+                request.user, filters, timezone.now(),
+                reuse=request.headers.get("X-Industry-Reuse") == "1",
+            )

@@ -4,9 +4,12 @@ from unittest.mock import patch
 from eve_sde.models import ItemType, NPCStation, SolarSystem
 
 from django.contrib.auth.models import Permission
+from django.core.cache.backends.locmem import LocMemCache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+
+from allianceauth.authentication.models import CharacterOwnership
 
 from corptools import models
 from corptools.api.character.industry import PAGE_SIZE, IndustryFilters, industry_dashboard
@@ -23,6 +26,12 @@ PAGE = "/audit/r/dash/industry"
 class TestIndustryDashboard(CorptoolsTestCase):
     def setUp(self):
         super().setUp()
+        # The test DB reuses audit and viewer IDs across rolled-back tests.
+        storage = LocMemCache(self.id(), {})
+        cache_patch = patch("corptools.api.character.industry.cache", storage)
+        cache_patch.start()
+        self.addCleanup(cache_patch.stop)
+        self.addCleanup(storage.clear)
         self.view = Permission.objects.get_by_natural_key("view_characteraudit", "corptools", "characteraudit")
         self.client.force_login(self.user1)
 
@@ -277,3 +286,76 @@ class TestIndustryDashboard(CorptoolsTestCase):
         self.assertEqual([row["job_id"] for row in second["jobs"]], [1])
         self.assertEqual(first["totals"]["jobs"], PAGE_SIZE + 1)
         self.assertEqual(second["breakdowns"], first["breakdowns"])
+
+    def test_large_groups_are_paged_searchable_and_independent_of_job_labels(self):
+        self.user1.user_permissions.add(self.view)
+        for i in range(60):
+            self.job(1000 + i, installer_id=1000 + i, product_type_id=1000 + i)
+        self.job(3000, self.ca3, installer_id=123456)
+        data = self.dashboard()
+        self.assertEqual(data["totals"]["jobs"], 60)
+        self.assertEqual(data["group_counts"]["installer_id"], 60)
+        self.assertEqual(len(data["breakdowns"]["installer_id"]), data["group_size"])
+        self.assertEqual(data["jobs"][0]["names"]["installer_id"], "Unknown installer #1059")
+        page2 = self.dashboard(group_by="installer_id", group_page=2)
+        self.assertEqual(page2["jobs"], data["jobs"])
+        self.assertEqual(page2["breakdowns"]["installer_id"][0]["key"], 1025)
+        search = self.dashboard(search="1059")
+        self.assertEqual([row["key"] for row in search["breakdowns"]["installer_id"]], [1059])
+        self.assertEqual(search["totals"], data["totals"])
+        self.assertNotIn("123456", str(self.dashboard(search="123456")))
+        self.assertEqual(self.dashboard(installer_id=1059)["totals"]["jobs"], 1)
+
+    def test_reuse_checks_visibility_and_sync_timestamps_before_using_summary(self):
+        self.user1.user_permissions.add(self.view, self.own_corp_manager)
+        self.job(1, self.ca1)
+        self.job(2, self.cp1)
+        self.job(3, self.ca3)
+        self.job(4, self.cp2)
+        # Warm the summary without a cache read. No timestamps exist yet.
+        data = self.dashboard()
+
+        def reuse(**query):
+            with patch("corptools.api.character.industry.timezone.now", return_value=NOW):
+                response = self.client.get(API, query, HTTP_X_INDUSTRY_REUSE="1")
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        with patch("corptools.api.character.industry._summarize", side_effect=AssertionError("cache miss")):
+            self.assertEqual(reuse()["jobs"], data["jobs"])
+            self.assertEqual(reuse(search="active")["totals"], data["totals"])
+            self.assertEqual(reuse(page=2)["jobs"], [])
+
+        self.user1.user_permissions.remove(self.own_corp_manager)
+        self.assertEqual(reuse()["totals"]["jobs"], 1)
+        self.assertEqual(reuse(source="corporation")["totals"]["jobs"], 0)
+        self.assertIsNone(reuse()["corporations"])
+        self.job(5, self.ca1)
+        self.ca1.update_timestamps = {"indy": NOW.isoformat()}
+        self.ca1.save()
+        self.assertEqual(reuse()["totals"]["jobs"], 2)
+        self.job(6, self.ca1)
+        self.assertEqual(self.dashboard()["totals"]["jobs"], 3)
+        self.assertEqual(reuse()["totals"]["jobs"], 3)
+        self.user1.user_permissions.remove(self.view)
+        self.assertEqual(self.client.get(API, HTTP_X_INDUSTRY_REUSE="1").status_code, 403)
+
+    def test_unchanged_audit_count_cannot_reuse_another_scope(self):
+        self.user1.user_permissions.add(self.view)
+        self.job(1, self.ca2, installer_id=2)
+        self.job(2, self.ca4, installer_id=4)
+        self.assertEqual(self.dashboard()["jobs"][0]["job_id"], 1)
+        CharacterOwnership.objects.filter(user=self.user1, character=self.char2).delete()
+        CharacterOwnership.objects.create(user=self.user1, character=self.char4, owner_hash="new-alt")
+        with patch("corptools.api.character.industry.timezone.now", return_value=NOW):
+            data = self.client.get(API, HTTP_X_INDUSTRY_REUSE="1").json()
+        self.assertEqual(data["characters"]["visible"], 2)
+        self.assertEqual([job["job_id"] for job in data["jobs"]], [2])
+        self.assertEqual([row["key"] for row in data["breakdowns"]["installer_id"]], [4])
+
+    def test_duplicate_with_conflicting_fields_is_filtered_after_merge(self):
+        self.user1.user_permissions.add(self.view, self.own_corp_manager)
+        self.job(1, self.ca1, installer_id=1)
+        self.job(1, self.cp1, installer_id=2, status="delivered", completed_date=NOW)
+        self.assertEqual(self.dashboard(installer_id=1)["totals"]["jobs"], 0)
+        self.assertEqual(self.dashboard(installer_id=2)["jobs"][0]["source"], "both")

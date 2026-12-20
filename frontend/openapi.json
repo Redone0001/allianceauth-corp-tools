@@ -6159,6 +6159,39 @@
           },
           {
             "in": "query",
+            "name": "group_by",
+            "schema": {
+              "default": "activity_id",
+              "maxLength": 32,
+              "title": "Group By",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "group_page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Group Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
             "name": "activity_id",
             "schema": {
               "anyOf": [
@@ -11464,6 +11497,24 @@
             "title": "Page",
             "type": "integer"
           },
+          "group_by": {
+            "default": "activity_id",
+            "maxLength": 32,
+            "title": "Group By",
+            "type": "string"
+          },
+          "group_page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Group Page",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Search",
+            "type": "string"
+          },
           "activity_id": {
             "anyOf": [
               {
@@ -11763,6 +11814,17 @@
           "breakdowns": {
             "$ref": "#/components/schemas/IndustryBreakdowns"
           },
+          "group_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Group Counts",
+            "type": "object"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/IndustryJob"
@@ -11787,6 +11849,8 @@
           "totals",
           "trend",
           "breakdowns",
+          "group_counts",
+          "group_size",
           "jobs",
           "page",
           "page_size"
@@ -11935,6 +11999,13 @@
               }
             ],
             "title": "Completed Date"
+          },
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "object"
           }
         },
         "required": [
@@ -11953,7 +12024,8 @@
           "successful_runs",
           "start_date",
           "end_date",
-          "completed_date"
+          "completed_date",
+          "names"
         ],
         "title": "IndustryJob",
         "type": "object"

@@ -18,6 +18,18 @@ const data: Dashboard = {
   totals: counts,
   page: 1,
   page_size: 25,
+  group_counts: {
+    activity_id: 1,
+    product_type_id: 1,
+    blueprint_type_id: 1,
+    installer_id: 1,
+    system_id: 1,
+    facility_id: 1,
+    state: 1,
+    source: 1,
+    corporation_id: 1,
+  },
+  group_size: 25,
   trend: [
     { start: "2026-03-30", started: 1, delivered: 0 },
     { start: "2026-03-31", started: 0, delivered: 1 },
@@ -36,6 +48,17 @@ const data: Dashboard = {
   jobs: [
     {
       job_id: 12345,
+      names: {
+        activity_id: "Invention",
+        product_type_id: "Unknown product",
+        blueprint_type_id: "Local blueprint",
+        installer_id: "Test Pilot",
+        system_id: "Unknown system",
+        facility_id: "Unknown facility #90001",
+        state: "Delivered",
+        source: "Character",
+        corporation_id: "No visible corporation record",
+      },
       activity_id: 8,
       product_type_id: 0,
       blueprint_type_id: 10,
@@ -56,7 +79,7 @@ const data: Dashboard = {
 };
 
 describe("Industry Dashboard", () => {
-  const { fetchMock, lastUrl } = stubFetch();
+  const { fetchMock, lastUrl, lastRequest } = stubFetch();
   afterEach(() => fetchMock.mockReset());
 
   function show(payload = data) {
@@ -120,5 +143,45 @@ describe("Industry Dashboard", () => {
     expect(screen.getByText("No reported results")).toBeVisible();
     expect(screen.getByText("Data coverage")).toBeVisible();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("lets a member switch periods immediately and recovers from a gateway timeout", async () => {
+    const user = show();
+    await screen.findByText("Local blueprint");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Timeout" }, 504));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Period" }), "365");
+    await user.click(await screen.findByRole("button", { name: "Try 7 days" }));
+    expect(await screen.findByText("Local blueprint")).toBeVisible();
+    expect(lastUrl().searchParams.get("days")).toBe("7");
+    expect(lastRequest().headers.get("X-Industry-Reuse")).toBe("1");
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(lastRequest().headers.get("X-Industry-Reuse")).toBeNull();
+  });
+
+  it("pages a large breakdown and searches beyond the current page", async () => {
+    const user = show({ ...data, group_counts: { ...data.group_counts, installer_id: 10000 } });
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Group by" }),
+      "installer_id",
+    );
+    await user.click(screen.getByRole("button", { name: "Next groups" }));
+    expect(lastUrl().searchParams.get("group_by")).toBe("installer_id");
+    expect(lastUrl().searchParams.get("group_page")).toBe("2");
+    expect(screen.getByText("2 / 400")).toBeVisible();
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...data,
+        breakdowns: {
+          ...data.breakdowns,
+          installer_id: [{ ...counts, key: 19991, name: "Other Installer" }],
+        },
+      }),
+    );
+    await user.type(screen.getByRole("combobox", { name: "Filter jobs" }), "Other Installer");
+    const option = await screen.findByRole("option", { name: /Other Installer/ });
+    expect(lastUrl().searchParams.get("search")).toBe("other installer");
+    await user.click(option);
+    expect(lastUrl().searchParams.get("installer_id")).toBe("19991");
+    expect(lastUrl().searchParams.has("group_page")).toBe(false);
   });
 });

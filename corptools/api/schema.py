@@ -778,6 +778,7 @@ class IndustryJob(Schema):
     start_date: datetime
     end_date: datetime
     completed_date: Optional[datetime]
+    names: Dict[str, str]
 
 
 class IndustryDashboard(Schema):
@@ -788,6 +789,8 @@ class IndustryDashboard(Schema):
     totals: IndustryCounts
     trend: List[IndustryPeriod]
     breakdowns: IndustryBreakdowns
+    group_counts: Dict[str, int]
+    group_size: int
     jobs: List[IndustryJob]
     page: int
     page_size: int

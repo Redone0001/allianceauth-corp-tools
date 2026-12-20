@@ -1,11 +1,18 @@
-import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Form } from "react-bootstrap";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, Form } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import Select, { type StylesConfig } from "react-select";
 import { bootstrapSelectStyles } from "../../Components/Helpers/reactSelectTheme";
+import { getHttpStatus } from "../../Components/Helpers/errors";
 import { PanelLoader } from "../../Components/Loaders/loaders";
-import { type Dashboard, type Dimension, type Group, loadIndustry } from "../../api/industry";
+import {
+  type Dashboard,
+  type Dimension,
+  type Group,
+  type IndustryFilters,
+  loadIndustry,
+} from "../../api/industry";
 import JobTable from "./Industry/JobTable";
 import { utcTime } from "./Industry/format";
 import Trend from "./Industry/Trend";
@@ -53,7 +60,7 @@ function Coverage({ data }: { data: Dashboard }) {
         )}
         <p className="mb-1">
           {t(
-            "Only stored jobs are available. Checks can be missing or out of date, and earlier history may be incomplete. Reload reads the local database.",
+            "Only stored jobs are available. Checks can be missing or out of date, and earlier history may be incomplete. Summaries can be reused for up to one minute. Reload reads the local database.",
           )}
         </p>
         <p className="mb-1">
@@ -146,27 +153,35 @@ function Breakdown({
   data,
   fields,
   select,
+  dimension,
+  page,
+  onChange,
+  busy,
 }: {
   data: Dashboard;
   fields: Record<Dimension, string>;
   select: SelectGroup;
+  dimension: Dimension;
+  page: number;
+  onChange: (field: Dimension, page: number) => void;
+  busy: boolean;
 }) {
   const { t } = useTranslation();
-  const [dimension, setDimension] = useState<Dimension>("activity_id");
   const groups = data.breakdowns[dimension];
+  const count = data.group_counts[dimension];
+  const pages = Math.ceil(count / data.group_size);
   return (
     <section className={styles.panel}>
       <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
         <h2 className="h5 mb-0">
-          {t("Breakdown")}{" "}
-          <span className="text-body-secondary">({groups.length.toLocaleString()})</span>
+          {t("Breakdown")} <span className="text-body-secondary">({count.toLocaleString()})</span>
         </h2>
         <Form.Select
           size="sm"
           className="w-auto"
           aria-label={t("Group by")}
           value={dimension}
-          onChange={(event) => setDimension(event.target.value as Dimension)}
+          onChange={(event) => onChange(event.target.value as Dimension, 1)}
         >
           {Object.entries(fields).map(([field, label]) => (
             <option key={field} value={field}>
@@ -175,7 +190,7 @@ function Breakdown({
           ))}
         </Form.Select>
       </div>
-      <div className={styles.groupList} key={dimension}>
+      <div className={styles.groupList} key={[dimension, page].join("-")}>
         <table className="table table-sm table-borderless mb-0 text-end align-middle">
           <thead>
             <tr>
@@ -208,7 +223,92 @@ function Breakdown({
           </tbody>
         </table>
       </div>
+      {(pages > 1 || page > 1) && (
+        <div className="d-flex align-items-center justify-content-end gap-2 small mt-2">
+          <Button
+            size="sm"
+            variant="outline-secondary"
+            disabled={busy || page <= 1}
+            onClick={() => onChange(dimension, page - 1)}
+          >
+            {t("Previous groups")}
+          </Button>
+          {t("{{page}} / {{pages}}", { page, pages })}
+          <Button
+            size="sm"
+            variant="outline-secondary"
+            disabled={busy || page >= pages}
+            onClick={() => onChange(dimension, page + 1)}
+          >
+            {t("Next groups")}
+          </Button>
+        </div>
+      )}
     </section>
+  );
+}
+
+function option(fields: Record<Dimension, string>, field: Dimension, group: Group): Filter {
+  return { field, key: group.key, label: [fields[field], group.name].join(" · ") };
+}
+
+function JobFilters({
+  data,
+  fields,
+  query,
+  filters,
+  update,
+}: {
+  data: Dashboard;
+  fields: Record<Dimension, string>;
+  query: IndustryFilters;
+  filters: readonly Filter[];
+  update: (selected: readonly Filter[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const term = search.trim().toLocaleLowerCase().slice(0, 100);
+  const remote = !!term && Object.values(data.group_counts).some((n) => n > data.group_size);
+  useEffect(() => {
+    if (!remote) return;
+    const timer = setTimeout(() => setDebounced(term), 250);
+    return () => clearTimeout(timer);
+  }, [term, remote]);
+  const { data: matches, isFetching } = useQuery({
+    queryKey: ["industry-search", query, debounced],
+    queryFn: ({ signal }) => loadIndustry({ ...query, search: debounced }, signal),
+    enabled: remote && term === debounced,
+    retry: false,
+    gcTime: 0,
+  });
+  const result = remote && term === debounced && matches ? matches : data;
+  const options = (Object.keys(fields) as Dimension[])
+    .filter((field) => !filters.some((filter) => filter.field === field))
+    .flatMap((field) =>
+      result.breakdowns[field]
+        .filter(
+          ({ name, key }) =>
+            !term || [fields[field], name, key].join(" ").toLocaleLowerCase().includes(term),
+        )
+        .slice(0, 10)
+        .map((group) => option(fields, field, group)),
+    );
+  return (
+    <Select<Filter, true>
+      isMulti
+      value={filters}
+      onChange={update}
+      options={options}
+      styles={bootstrapSelectStyles as StylesConfig<Filter, true>}
+      getOptionValue={({ field, key }) => [field, key].join("-")}
+      onInputChange={setSearch}
+      filterOption={null}
+      isLoading={remote && (term !== debounced || isFetching)}
+      aria-label={t("Filter jobs")}
+      placeholder={t("Filter by activity, item, location, pilot, corporation or status…")}
+      noOptionsMessage={() => t("No matching filters")}
+    />
   );
 }
 
@@ -217,20 +317,35 @@ export default function IndustryDashboard() {
   const [days, setDays] = useState(30);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<readonly Filter[]>([]);
-  const [search, setSearch] = useState("");
+  const [dimension, setDimension] = useState<Dimension>("activity_id");
+  const [groupPage, setGroupPage] = useState(1);
+  const reload = useRef(false);
   const query = {
     days,
     page,
+    ...(groupPage > 1 ? { group_by: dimension, group_page: groupPage } : {}),
     ...Object.fromEntries(filters.map(({ field, key }) => [field, key])),
   };
-  const { data, isFetching, refetch } = useQuery({
+  const changePeriod = (period: number) => {
+    setDays(period);
+    setGroupPage(1);
+    setPage(1);
+  };
+  const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ["industry", query],
-    queryFn: ({ signal }) => loadIndustry(query, signal),
-    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => {
+      const reuse = !reload.current;
+      reload.current = false;
+      return loadIndustry(query, signal, reuse);
+    },
+    retry: false,
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey[1] as IndustryFilters | undefined)?.days === days
+        ? previous
+        : undefined,
     gcTime: 0,
-    throwOnError: true,
+    throwOnError: (error) => ![0, 408, 502, 503, 504].includes(getHttpStatus(error) ?? -1),
   });
-  if (!data) return <PanelLoader message={t("Loading industry jobs…")} />;
 
   const fields: Record<Dimension, string> = {
     activity_id: t("Activity"),
@@ -243,50 +358,32 @@ export default function IndustryDashboard() {
     state: t("Status"),
     source: t("Source"),
   };
-  const option = (field: Dimension, group: Group): Filter => ({
-    field,
-    key: group.key,
-    label: [fields[field], group.name].join(" · "),
-  });
   const update = (selected: readonly Filter[]) => {
     setFilters(selected);
+    setGroupPage(1);
     setPage(1);
   };
   const select: SelectGroup = (field, group) => {
     const rest = filters.filter((filter) => filter.field !== field);
     const active = filters.some((filter) => filter.field === field && filter.key === group.key);
-    update(active ? rest : [...rest, option(field, group)]);
+    update(active ? rest : [...rest, option(fields, field, group)]);
   };
-  const term = search.trim().toLocaleLowerCase();
-  const options = (Object.keys(fields) as Dimension[])
-    .filter((field) => !filters.some((filter) => filter.field === field))
-    .flatMap((field) =>
-      data.breakdowns[field]
-        .filter(
-          ({ name, key }) =>
-            !term || [fields[field], name, key].join(" ").toLocaleLowerCase().includes(term),
-        )
-        .slice(0, 10)
-        .map((group) => option(field, group)),
-    );
-
   return (
     <div className={styles.dashboard} aria-busy={isFetching}>
       <header className={styles.header}>
         <div>
           <h1 className="h3 mb-1">{t("Industry Dashboard")}</h1>
-          <div className="text-body-secondary">
-            {data.since} – {data.as_of.slice(0, 10)} UTC · {t("Includes earlier open jobs")}
-          </div>
+          {data && (
+            <div className="text-body-secondary">
+              {data.since} – {data.as_of.slice(0, 10)} UTC · {t("Includes earlier open jobs")}
+            </div>
+          )}
         </div>
         <div className="d-flex align-items-center gap-2">
           <Form.Select
             aria-label={t("Period")}
             value={days}
-            onChange={(event) => {
-              setDays(Number(event.target.value));
-              setPage(1);
-            }}
+            onChange={(event) => changePeriod(Number(event.target.value))}
           >
             {[7, 30, 90, 365].map((n) => (
               <option key={n} value={n}>
@@ -295,47 +392,72 @@ export default function IndustryDashboard() {
             ))}
             <option value={0}>{t("All stored history")}</option>
           </Form.Select>
-          <Button variant="outline-secondary" disabled={isFetching} onClick={() => refetch()}>
+          <Button
+            variant="outline-secondary"
+            disabled={isFetching}
+            onClick={() => {
+              reload.current = true;
+              void refetch();
+            }}
+          >
             {isFetching ? t("Loading…") : t("Reload")}
           </Button>
         </div>
       </header>
-      <Coverage data={data} />
-      <div className="mb-3">
-        <Select<Filter, true>
-          isMulti
-          value={filters}
-          onChange={update}
-          options={options}
-          styles={bootstrapSelectStyles as StylesConfig<Filter, true>}
-          getOptionValue={({ field, key }) => [field, key].join("-")}
-          onInputChange={setSearch}
-          filterOption={null}
-          aria-label={t("Filter jobs")}
-          placeholder={t("Filter by activity, item, location, pilot, corporation or status…")}
-          noOptionsMessage={() => t("No matching filters")}
-        />
-      </div>
-      <Summary data={data} select={select} />
-      {data.totals.jobs ? (
-        <>
-          <div className={styles.insights}>
-            <Trend data={data.trend} monthly={days === 0 || days > 90} />
-            <Breakdown data={data} fields={fields} select={select} />
-          </div>
-          <JobTable data={data} setPage={setPage} />
-        </>
-      ) : (
-        <div className="text-center py-5">
-          <h2 className="h5">{t("No matching industry jobs")}</h2>
-          {filters.length ? (
-            <Button variant="outline-primary" onClick={() => update([])}>
-              {t("Clear filters")}
-            </Button>
-          ) : (
-            <p>{t("Try a longer period or check the industry data coverage above.")}</p>
+      {isError && (
+        <Alert variant="warning">
+          {t(
+            "The server could not return industry jobs in time. Reload or choose a shorter period.",
           )}
-        </div>
+          {days !== 7 && (
+            <Button className="ms-2" size="sm" onClick={() => changePeriod(7)}>
+              {t("Try 7 days")}
+            </Button>
+          )}
+        </Alert>
+      )}
+      {!data && isFetching && <PanelLoader message={t("Loading industry jobs…")} />}
+      {data && (
+        <>
+          <Coverage data={data} />
+          <div className="mb-3">
+            <JobFilters {...{ data, fields, query, filters, update }} />
+          </div>
+          {isFetching && (
+            <div role="status" className="small text-body-secondary mb-2">
+              {t("Updating industry results…")}
+            </div>
+          )}
+          <Summary data={data} select={select} />
+          {data.totals.jobs ? (
+            <>
+              <div className={styles.insights}>
+                <Trend data={data.trend} monthly={days === 0 || days > 90} />
+                <Breakdown
+                  {...{ data, fields, select, dimension }}
+                  page={groupPage}
+                  busy={isFetching}
+                  onChange={(field, groupPage) => {
+                    setDimension(field);
+                    setGroupPage(groupPage);
+                  }}
+                />
+              </div>
+              <JobTable data={data} setPage={setPage} />
+            </>
+          ) : (
+            <div className="text-center py-5">
+              <h2 className="h5">{t("No matching industry jobs")}</h2>
+              {filters.length ? (
+                <Button variant="outline-primary" onClick={() => update([])}>
+                  {t("Clear filters")}
+                </Button>
+              ) : (
+                <p>{t("Try a longer period or check the industry data coverage above.")}</p>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
