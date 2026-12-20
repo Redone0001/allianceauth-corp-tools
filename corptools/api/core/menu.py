@@ -5,6 +5,7 @@ from typing import List
 from ninja import NinjaAPI
 
 # Django
+from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from ... import app_settings
@@ -111,6 +112,10 @@ class MenuApiEndpoints:
                     "name": _("Activity Map"),
                     "link": "account/activitymap"
                 })
+
+            if request.user.has_perm("corptools.view_characteraudit"):
+                _industry["links"].append(
+                    {"name": _("Industry Dashboard"), "link": reverse("corptools:industry_dashboard")})
 
             if app_settings.CT_CHAR_MINING_MODULE:
                 _industry["links"].append({
@@ -237,6 +242,9 @@ class MenuApiEndpoints:
                 "name": _("Dashboards"),
                 "links": []
             }
+            if manager_tier:
+                _dashboards["links"].append(
+                    {"name": _("Industry Dashboard"), "link": reverse("corptools:industry_dashboard")})
             if has_structures:
                 _dashboards["links"].append(
                     {"name": _("Fuel"), "link": "/audit/corp/dashboard/fuel"})

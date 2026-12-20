@@ -35,7 +35,7 @@ from esi.views import sso_redirect
 from . import __version__, app_settings
 from .access_log import log_audit_page
 from .api.corporation import dashboards
-from .api.helpers import format_hours_as_duration
+from .api.helpers import can_view_industry, format_hours_as_duration
 from .forms import UploadForm
 from .models import (
     CharacterAudit,
@@ -499,10 +499,14 @@ def react_corp_beta(request):
 @login_required
 @log_audit_page
 def react_dash(request):
-    # Just the SPA shell, same as react_corp_beta - the actual permission
-    # gate (a low, broadly-held bar, not the corp-manager perms corp/ uses)
-    # is enforced by the dashboard API endpoints themselves.
     return render(request, 'corptools/base_bs5.html', context={"version": __version__, "app_name": "corptools/bs5", "page_title": "Dashboard"})
+
+
+@login_required
+def industry_dashboard(request):
+    if not can_view_industry(request.user):
+        raise PermissionDenied
+    return react_dash(request)
 
 
 @login_required

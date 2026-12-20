@@ -2098,6 +2098,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/audit/api/dash/industry": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Industry Dashboard */
+    get: operations["corptools_api_character_industry_get_industry_dashboard"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3723,6 +3740,173 @@ export interface components {
       members: number;
       /** Structures */
       structures?: string[];
+    };
+    /** IndustryFilters */
+    IndustryFilters: {
+      /**
+       * Days
+       * @default 30
+       */
+      days: number;
+      /**
+       * Page
+       * @default 1
+       */
+      page: number;
+      /** Activity Id */
+      activity_id?: number | null;
+      /** Product Type Id */
+      product_type_id?: number | null;
+      /** Blueprint Type Id */
+      blueprint_type_id?: number | null;
+      /** Facility Id */
+      facility_id?: number | null;
+      /** System Id */
+      system_id?: number | null;
+      /** Corporation Id */
+      corporation_id?: number | null;
+      /** Installer Id */
+      installer_id?: number | null;
+      /** State */
+      state?: string | null;
+      /** Source */
+      source?: string | null;
+    };
+    /** IndustryBreakdowns */
+    IndustryBreakdowns: {
+      /** Activity Id */
+      activity_id: components["schemas"]["IndustryGroup"][];
+      /** Product Type Id */
+      product_type_id: components["schemas"]["IndustryGroup"][];
+      /** Blueprint Type Id */
+      blueprint_type_id: components["schemas"]["IndustryGroup"][];
+      /** Facility Id */
+      facility_id: components["schemas"]["IndustryGroup"][];
+      /** System Id */
+      system_id: components["schemas"]["IndustryGroup"][];
+      /** Corporation Id */
+      corporation_id: components["schemas"]["IndustryGroup"][];
+      /** Installer Id */
+      installer_id: components["schemas"]["IndustryGroup"][];
+      /** State */
+      state: components["schemas"]["IndustryGroup"][];
+      /** Source */
+      source: components["schemas"]["IndustryGroup"][];
+    };
+    /** IndustryCounts */
+    IndustryCounts: {
+      /** Jobs */
+      jobs: number;
+      /** Runs */
+      runs: number;
+      /** Successful Runs */
+      successful_runs: number | null;
+      /** Reporting Jobs */
+      reporting_jobs: number;
+    };
+    /** IndustryCoverage */
+    IndustryCoverage: {
+      /** Visible */
+      visible: number;
+      /** Checked */
+      checked: number;
+      /** Oldest */
+      oldest: string | null;
+      /** Latest */
+      latest: string | null;
+    };
+    /** IndustryDashboard */
+    IndustryDashboard: {
+      /**
+       * As Of
+       * Format: date-time
+       */
+      as_of: string;
+      /**
+       * Since
+       * Format: date
+       */
+      since: string;
+      characters: components["schemas"]["IndustryCoverage"] | null;
+      corporations: components["schemas"]["IndustryCoverage"] | null;
+      totals: components["schemas"]["IndustryCounts"];
+      /** Trend */
+      trend: components["schemas"]["IndustryPeriod"][];
+      breakdowns: components["schemas"]["IndustryBreakdowns"];
+      /** Jobs */
+      jobs: components["schemas"]["IndustryJob"][];
+      /** Page */
+      page: number;
+      /** Page Size */
+      page_size: number;
+    };
+    /** IndustryGroup */
+    IndustryGroup: {
+      /** Jobs */
+      jobs: number;
+      /** Runs */
+      runs: number;
+      /** Successful Runs */
+      successful_runs: number | null;
+      /** Reporting Jobs */
+      reporting_jobs: number;
+      /** Key */
+      key: number | string;
+      /** Name */
+      name: string;
+    };
+    /** IndustryJob */
+    IndustryJob: {
+      /** Job Id */
+      job_id: number;
+      /** Activity Id */
+      activity_id: number;
+      /** Product Type Id */
+      product_type_id: number;
+      /** Blueprint Type Id */
+      blueprint_type_id: number;
+      /** Facility Id */
+      facility_id: number;
+      /** System Id */
+      system_id: number | null;
+      /** Corporation Id */
+      corporation_id: number | null;
+      /** Installer Id */
+      installer_id: number;
+      /** Source */
+      source: string;
+      /** Status */
+      status: string;
+      /** State */
+      state: string;
+      /** Runs */
+      runs: number;
+      /** Successful Runs */
+      successful_runs: number | null;
+      /**
+       * Start Date
+       * Format: date-time
+       */
+      start_date: string;
+      /**
+       * End Date
+       * Format: date-time
+       */
+      end_date: string;
+      /** Completed Date */
+      completed_date: string | null;
+    };
+    /** IndustryPeriod */
+    IndustryPeriod: {
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /** Started */
+      started: number;
+      /** Delivered */
+      delivered: number;
     };
   };
   responses: never;
@@ -7646,6 +7830,47 @@ export interface operations {
         };
         content: {
           "application/json": string;
+        };
+      };
+    };
+  };
+  corptools_api_character_industry_get_industry_dashboard: {
+    parameters: {
+      query?: {
+        days?: number;
+        page?: number;
+        activity_id?: number | null;
+        product_type_id?: number | null;
+        blueprint_type_id?: number | null;
+        facility_id?: number | null;
+        system_id?: number | null;
+        corporation_id?: number | null;
+        installer_id?: number | null;
+        state?: string | null;
+        source?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IndustryDashboard"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorDetail"];
         };
       };
     };

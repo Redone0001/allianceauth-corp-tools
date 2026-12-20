@@ -74,6 +74,10 @@ def has_corp_manager_permission(user):
     ))
 
 
+def can_view_industry(user):
+    return user.has_perm("corptools.view_characteraudit") or has_corp_manager_permission(user)
+
+
 def get_main_character(request, character_id):
     try:
         main_char = EveCharacter.objects.select_related(

@@ -105,6 +105,26 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Industry Dashboard
+
+Open **Industry Dashboard** in the Alliance Auth sidebar or go to `/audit/r/dash/industry`.
+The same page is available under **Member Audit → Industry** and **Corporation Audit → Dashboards**.
+It reads the industry jobs, type names and locations already stored locally. No new scopes, tasks or settings are required.
+
+Character jobs require `corptools.view_characteraudit` and follow character audit visibility.
+Corporation jobs follow corporation manager and director visibility. Holding corporation permissions alone do not grant industry access.
+CorpTools checks each source separately, then counts each EVE job ID once. Only a visible corporation record can supply the job's corporation.
+The dashboard includes external facilities and retains unresolved IDs.
+
+Choose a period or **All stored history**. The default covers the last 30 UTC dates, including today.
+Open jobs stay visible even when they started earlier. Starts and deliveries use their own dates.
+An active job past its scheduled end is flagged separately. A delivery without a recorded completion time does not count in the delivery trend.
+The successful run total includes only reported results from delivered jobs. Item quantities can differ from runs.
+
+Select a status or a breakdown row to filter the dashboard, or search for a name or ID in the filter box.
+Expand a job to inspect its source, IDs and timestamps. **Data coverage** shows the range of recorded industry checks for visible audits.
+Collection gaps and delayed updates can affect the results. **Reload** reads the local data again.
+
 ### Character Tracking
 
 Run `python manage.py migrate corptools` before configuring tracking.
@@ -201,7 +221,7 @@ Note: Configure the "Holding Corps" in the `Corptools Configuration` Admin Model
 
 ## Audit access log
 
-Corp Tools logs signed-in visits to Member Audit, Corporation Audit, and the Sovereignty Dashboard, including navigation between tabs. It also logs successful audit data API reads. Page requests can appear even when the data request is denied.
+Corp Tools logs signed-in visits to Member Audit, Corporation Audit, the Industry Dashboard and the Sovereignty Dashboard, including navigation between tabs. It also logs successful audit data API reads. Page requests can appear even when the data request is denied.
 
 The `extensions.corptools.access_log` logger writes one `INFO` entry per request with the Auth user ID, username, and URL path. Alliance Auth normally writes these to its rotating `log/extensions.log` file. The entries omit query strings and request and response bodies.
 

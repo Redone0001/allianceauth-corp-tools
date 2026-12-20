@@ -1,5 +1,5 @@
 # Standard Library
-from datetime import datetime
+from datetime import date, datetime
 from typing import Dict, List, Optional, Union
 
 # Third Party
@@ -722,6 +722,75 @@ class CorpCharacterCounts(Schema):
 class CorpCharacterStatus(Schema):
     characters: CorpCharacterCounts
     corporation: IdName
+
+
+class IndustryCoverage(Schema):
+    visible: int
+    checked: int
+    oldest: Optional[datetime]
+    latest: Optional[datetime]
+
+
+class IndustryCounts(Schema):
+    jobs: int
+    runs: int
+    successful_runs: Optional[int]
+    reporting_jobs: int
+
+
+class IndustryGroup(IndustryCounts):
+    key: Union[int, str]
+    name: str
+
+
+class IndustryBreakdowns(Schema):
+    activity_id: List[IndustryGroup]
+    product_type_id: List[IndustryGroup]
+    blueprint_type_id: List[IndustryGroup]
+    facility_id: List[IndustryGroup]
+    system_id: List[IndustryGroup]
+    corporation_id: List[IndustryGroup]
+    installer_id: List[IndustryGroup]
+    state: List[IndustryGroup]
+    source: List[IndustryGroup]
+
+
+class IndustryPeriod(Schema):
+    start: date
+    started: int
+    delivered: int
+
+
+class IndustryJob(Schema):
+    job_id: int
+    activity_id: int
+    product_type_id: int
+    blueprint_type_id: int
+    facility_id: int
+    system_id: Optional[int]
+    corporation_id: Optional[int]
+    installer_id: int
+    source: str
+    status: str
+    state: str
+    runs: int
+    successful_runs: Optional[int]
+    start_date: datetime
+    end_date: datetime
+    completed_date: Optional[datetime]
+
+
+class IndustryDashboard(Schema):
+    as_of: datetime
+    since: date
+    characters: Optional[IndustryCoverage]
+    corporations: Optional[IndustryCoverage]
+    totals: IndustryCounts
+    trend: List[IndustryPeriod]
+    breakdowns: IndustryBreakdowns
+    jobs: List[IndustryJob]
+    page: int
+    page_size: int
 
 
 # Space maps - the shared {regions, systems, edges} payload from

@@ -6128,6 +6128,211 @@
           }
         ]
       }
+    },
+    "/audit/api/dash/industry": {
+      "get": {
+        "operationId": "corptools_api_character_industry_get_industry_dashboard",
+        "summary": "Get Industry Dashboard",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 0,
+              "title": "Days",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "activity_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activity Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "product_type_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Type Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "blueprint_type_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Blueprint Type Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "facility_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Facility Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "system_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "System Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "corporation_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Corporation Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "installer_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Installer Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndustryDashboard"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Industry"],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -11242,6 +11447,535 @@
         },
         "required": ["members"],
         "title": "PingStats",
+        "type": "object"
+      },
+      "IndustryFilters": {
+        "properties": {
+          "days": {
+            "default": 30,
+            "maximum": 365,
+            "minimum": 0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id"
+          },
+          "product_type_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Type Id"
+          },
+          "blueprint_type_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blueprint Type Id"
+          },
+          "facility_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facility Id"
+          },
+          "system_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Id"
+          },
+          "corporation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corporation Id"
+          },
+          "installer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installer Id"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "title": "IndustryFilters",
+        "type": "object"
+      },
+      "IndustryBreakdowns": {
+        "properties": {
+          "activity_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Activity Id",
+            "type": "array"
+          },
+          "product_type_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Product Type Id",
+            "type": "array"
+          },
+          "blueprint_type_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Blueprint Type Id",
+            "type": "array"
+          },
+          "facility_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Facility Id",
+            "type": "array"
+          },
+          "system_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "System Id",
+            "type": "array"
+          },
+          "corporation_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Corporation Id",
+            "type": "array"
+          },
+          "installer_id": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Installer Id",
+            "type": "array"
+          },
+          "state": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "State",
+            "type": "array"
+          },
+          "source": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryGroup"
+            },
+            "title": "Source",
+            "type": "array"
+          }
+        },
+        "required": [
+          "activity_id",
+          "product_type_id",
+          "blueprint_type_id",
+          "facility_id",
+          "system_id",
+          "corporation_id",
+          "installer_id",
+          "state",
+          "source"
+        ],
+        "title": "IndustryBreakdowns",
+        "type": "object"
+      },
+      "IndustryCounts": {
+        "properties": {
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "successful_runs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Successful Runs"
+          },
+          "reporting_jobs": {
+            "title": "Reporting Jobs",
+            "type": "integer"
+          }
+        },
+        "required": ["jobs", "runs", "successful_runs", "reporting_jobs"],
+        "title": "IndustryCounts",
+        "type": "object"
+      },
+      "IndustryCoverage": {
+        "properties": {
+          "visible": {
+            "title": "Visible",
+            "type": "integer"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "oldest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest"
+          }
+        },
+        "required": ["visible", "checked", "oldest", "latest"],
+        "title": "IndustryCoverage",
+        "type": "object"
+      },
+      "IndustryDashboard": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "characters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndustryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corporations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndustryCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/IndustryCounts"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryPeriod"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "breakdowns": {
+            "$ref": "#/components/schemas/IndustryBreakdowns"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/IndustryJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "since",
+          "characters",
+          "corporations",
+          "totals",
+          "trend",
+          "breakdowns",
+          "jobs",
+          "page",
+          "page_size"
+        ],
+        "title": "IndustryDashboard",
+        "type": "object"
+      },
+      "IndustryGroup": {
+        "properties": {
+          "jobs": {
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "successful_runs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Successful Runs"
+          },
+          "reporting_jobs": {
+            "title": "Reporting Jobs",
+            "type": "integer"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Key"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": ["jobs", "runs", "successful_runs", "reporting_jobs", "key", "name"],
+        "title": "IndustryGroup",
+        "type": "object"
+      },
+      "IndustryJob": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "integer"
+          },
+          "product_type_id": {
+            "title": "Product Type Id",
+            "type": "integer"
+          },
+          "blueprint_type_id": {
+            "title": "Blueprint Type Id",
+            "type": "integer"
+          },
+          "facility_id": {
+            "title": "Facility Id",
+            "type": "integer"
+          },
+          "system_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Id"
+          },
+          "corporation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corporation Id"
+          },
+          "installer_id": {
+            "title": "Installer Id",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "successful_runs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Successful Runs"
+          },
+          "start_date": {
+            "format": "date-time",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date-time",
+            "title": "End Date",
+            "type": "string"
+          },
+          "completed_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed Date"
+          }
+        },
+        "required": [
+          "job_id",
+          "activity_id",
+          "product_type_id",
+          "blueprint_type_id",
+          "facility_id",
+          "system_id",
+          "corporation_id",
+          "installer_id",
+          "source",
+          "status",
+          "state",
+          "runs",
+          "successful_runs",
+          "start_date",
+          "end_date",
+          "completed_date"
+        ],
+        "title": "IndustryJob",
+        "type": "object"
+      },
+      "IndustryPeriod": {
+        "properties": {
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "started": {
+            "title": "Started",
+            "type": "integer"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "integer"
+          }
+        },
+        "required": ["start", "started", "delivered"],
+        "title": "IndustryPeriod",
         "type": "object"
       }
     },

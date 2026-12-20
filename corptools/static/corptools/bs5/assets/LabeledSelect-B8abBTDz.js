@@ -1,0 +1,2 @@
+import{T as e}from"./@app-libs-KHrSZefo.js";var t=e(),n=({label:e,children:n})=>(0,t.jsxs)(`div`,{className:`m-3 d-flex align-items-center`,children:[(0,t.jsx)(`span`,{className:`me-2 fw-medium`,children:e}),(0,t.jsx)(`div`,{className:`flex-grow-1`,children:n})]});export{n as t};
+//# sourceMappingURL=LabeledSelect-B8abBTDz.js.map

@@ -26,6 +26,7 @@ urlpatterns = [
         views.react_corp_beta,
         name='corp_react'
     ),
+    re_path(r'^r/dash/industry/?$', views.industry_dashboard, name='industry_dashboard'),
     re_path(
         'r/dash',
         views.react_dash,

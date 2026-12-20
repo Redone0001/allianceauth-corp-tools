@@ -6,6 +6,7 @@ from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from . import app_settings, models, urls
+from .api.helpers import can_view_industry
 from .managers import unlinked_character_records
 from .models.tracking import VIEW_CHARACTER_TRACKING
 
@@ -94,6 +95,22 @@ class SovereigntyDashboard(MenuItemHook):
         if not models.SovereigntyHub.objects.exists():
             return ''
         return MenuItemHook.render(self, request)
+
+
+class IndustryDashboard(MenuItemHook):
+    def __init__(self):
+        super().__init__(
+            _("Industry Dashboard"), "fas fa-industry fa-fw", "corptools:industry_dashboard",
+            navactive=["corptools:industry_dashboard"],
+        )
+
+    def render(self, request):
+        return super().render(request) if can_view_industry(request.user) else ""
+
+
+@hooks.register('menu_item_hook')
+def register_industry_dashboard():
+    return IndustryDashboard()
 
 
 class CharacterTracking(MenuItemHook):

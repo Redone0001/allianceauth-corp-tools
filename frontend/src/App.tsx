@@ -60,6 +60,7 @@ const CorporationMiningLedger = lazy(() => import("./Pages/Corp/MiningLedger"));
 const CorporationSovereigntyHubs = lazy(() => import("./Pages/Corp/SovereigntyHubs"));
 const CorporationSovereigntyMap = lazy(() => import("./Pages/Corp/SovereigntyMap"));
 const Dens = lazy(() => import("./Pages/Corp/Dens"));
+const IndustryDashboard = lazy(() => import("./Pages/Dash/Industry"));
 const DashSovereigntyMap = lazy(() => import("./Pages/Dash/SovereigntyMap"));
 
 TimeAgo.addDefaultLocale(en);
@@ -186,6 +187,7 @@ function App() {
                 </Route>
                 <Route path="audit/r/dash/" element={<DashAudit />}>
                   <Route index element={<Navigate to="sovmap" replace />} />
+                  <Route path="industry" element={<IndustryDashboard />} />
                   <Route path="sovmap" element={<DashSovereigntyMap />} />
                   <Route
                     path="*"
