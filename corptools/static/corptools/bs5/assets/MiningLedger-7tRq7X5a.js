@@ -1,2 +1,0 @@
-import{T as e,a as t}from"./@app-libs-KHrSZefo.js";import{et as n,t as r}from"./index-BqtrntIJ.js";import{t as i}from"./LedgerGraph-BAO3un7i.js";import{n as a,t as o}from"./useCorporationId-BkxZtX8r.js";var s=e(),c=()=>{let e=o(),{data:c}=t({queryKey:[`mining-ledger-corp`,e],queryFn:()=>r(Number(e))});return(0,s.jsxs)(s.Fragment,{children:[(0,s.jsx)(a,{}),c?(0,s.jsx)(i,{data:c}):(0,s.jsx)(n,{})]})};export{c as default};
-//# sourceMappingURL=MiningLedger-7tRq7X5a.js.map

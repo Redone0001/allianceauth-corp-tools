@@ -12,6 +12,7 @@ from django.urls import reverse
 from allianceauth.authentication.models import CharacterOwnership
 
 from corptools import models
+from corptools.api.character import industry
 from corptools.api.character.industry import PAGE_SIZE, IndustryFilters, industry_dashboard
 from corptools.auth_hooks import IndustryDashboard
 
@@ -359,3 +360,63 @@ class TestIndustryDashboard(CorptoolsTestCase):
         self.job(1, self.cp1, installer_id=2, status="delivered", completed_date=NOW)
         self.assertEqual(self.dashboard(installer_id=1)["totals"]["jobs"], 0)
         self.assertEqual(self.dashboard(installer_id=2)["jobs"][0]["source"], "both")
+
+    def test_in_flight_summary_blocks_duplicates_and_releases_after_failure(self):
+        self.user1.user_permissions.add(self.view)
+        self.job(1)
+
+        def in_progress(*args):
+            with patch.object(industry, "_summarize", wraps=original) as nested:
+                # The page, filter picker and reload all request the same summary.
+                for params in ({"page": 2}, {"search": "ready"}, {}):
+                    response = self.client.get(API, params)
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(set(response.json()), {"detail"})
+                nested.assert_not_called()
+                self.assertEqual(self.dashboard(days=7)["totals"]["jobs"], 1)
+            raise RuntimeError("interrupted")
+
+        original = industry._summarize
+        with patch.object(industry, "_summarize", side_effect=in_progress), patch.object(
+            industry.timezone, "now", return_value=NOW,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                industry_dashboard(self.user1, IndustryFilters(), NOW)
+        self.assertEqual(self.dashboard()["jobs"][0]["job_id"], 1)
+
+    def test_summary_guard_allows_reads_when_cache_is_unavailable(self):
+        self.user1.user_permissions.add(self.view)
+        self.job(1)
+        with patch.object(industry.cache, "add", side_effect=ConnectionError), self.assertLogs(
+            industry.logger, level="WARNING",
+        ):
+            self.assertEqual(self.dashboard()["totals"]["jobs"], 1)
+
+    def test_mariadb_stops_slow_union_and_preserves_session_limit(self):
+        if connection.vendor != "mysql" or not connection.mysql_is_mariadb:
+            self.skipTest("MariaDB statement timeouts")
+        self.user1.user_permissions.add(self.view)
+        self.job(1)
+
+        def slow_union(*args):
+            with connection.cursor() as cursor:
+                cursor.execute("(SELECT SLEEP(1)) UNION ALL (SELECT 0)")
+            self.fail("Slow query ran to completion")
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT @@SESSION.max_statement_time")
+            original = cursor.fetchone()[0]
+            try:
+                for configured, limit in ((0, 0.05), (0.05, 10)):
+                    cursor.execute("SET SESSION max_statement_time = %s", [configured])
+                    with patch.object(industry, "MARIADB_READ_SECONDS", limit), patch.object(
+                        industry, "_summarize", side_effect=slow_union,
+                    ) as called, self.assertLogs(industry.logger, level="WARNING"):
+                        response = self.client.get(API)
+                        self.assertEqual(response.status_code, 503)
+                        called.assert_called_once()
+                    cursor.execute("SELECT @@SESSION.max_statement_time")
+                    self.assertAlmostEqual(cursor.fetchone()[0], configured)
+            finally:
+                cursor.execute("SET SESSION max_statement_time = %s", [original])
+        self.assertEqual(self.dashboard()["totals"]["jobs"], 1)

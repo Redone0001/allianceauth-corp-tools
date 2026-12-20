@@ -3,17 +3,19 @@
 import logging
 from array import array
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone as dt_timezone
 from hashlib import sha256
 from itertools import groupby, islice
 from operator import itemgetter
 from typing import Optional
+from uuid import uuid4
 
 from eve_sde.models import ItemType, NPCStation
 from ninja import Field, NinjaAPI, Query, Schema
 
 from django.core.cache import cache
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.db.models import F, Q, Subquery, Value
 from django.utils import timezone
 from django.utils.translation import get_language, gettext as _
@@ -27,6 +29,7 @@ from corptools.api.helpers import can_view_industry, has_corp_manager_permission
 logger = logging.getLogger(__name__)
 
 CACHE_SECONDS = 60
+MARIADB_READ_SECONDS = 10
 PAGE_SIZE = 25
 GROUP_SIZE = 25
 BATCH_SIZE = 4096
@@ -53,6 +56,66 @@ class IndustryFilters(Schema):
     installer_id: Optional[int] = None
     state: Optional[str] = Field(None, max_length=32)
     source: Optional[str] = Field(None, max_length=16)
+
+
+class _DashboardBusy(Exception):
+    pass
+
+
+@contextmanager
+def _limit_reads():
+    # A browser or web worker timeout need not cancel a running SQL query.
+    # Limit only this request's MariaDB SELECTs, including parenthesized
+    # unions. Keep any tighter site limit and leave pooled sessions alone.
+    if connection.vendor != "mysql" or not connection.mysql_is_mariadb:
+        yield
+        return
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT @@SESSION.max_statement_time")
+        current = cursor.fetchone()[0]
+
+    def limit(execute, sql, params, many, context):
+        if not many and sql.lstrip(" (").startswith("SELECT"):
+            sql = f"SET STATEMENT max_statement_time={MARIADB_READ_SECONDS} FOR {sql}"
+        return execute(sql, params, many, context)
+
+    try:
+        if current and current <= MARIADB_READ_SECONDS:
+            yield
+        else:
+            with connection.execute_wrapper(limit):
+                yield
+    except DatabaseError as exc:
+        if not exc.args or exc.args[0] != 1969:  # ER_STATEMENT_TIMEOUT
+            raise
+        logger.warning("MariaDB stopped a slow Industry Dashboard read")
+        raise _DashboardBusy from exc
+
+
+@contextmanager
+def _building_summary(key):
+    # A second tab or retry can arrive before the first summary is cached.
+    # Use the same viewer and permission scope as the result, with an expiry
+    # in case a worker exits. A failed cache must not disable the dashboard.
+    lock = f"{key}:building"
+    token = uuid4().hex
+    try:
+        acquired = cache.add(lock, token, timeout=CACHE_SECONDS)
+    except Exception:
+        logger.warning("Industry summary lock unavailable", exc_info=True)
+        acquired = None
+    if acquired is False:
+        raise _DashboardBusy
+    try:
+        yield
+    finally:
+        if acquired:
+            try:
+                if cache.get(lock) == token:
+                    cache.delete(lock)
+            except Exception:
+                logger.warning("Could not release industry summary lock", exc_info=True)
 
 
 def _checks(audits, key):
@@ -390,11 +453,12 @@ def industry_dashboard(user, filters, now, *, reuse=False):
         except Exception:
             logger.warning("Industry summary cache unavailable", exc_info=True)
     if summary is None:
-        summary = _summarize(personal, corporate, checks, corp_info, filters, criteria, now)
-        try:
-            cache.set(key, summary, CACHE_SECONDS)
-        except Exception:
-            logger.warning("Could not cache industry summary", exc_info=True)
+        with _building_summary(key):
+            summary = _summarize(personal, corporate, checks, corp_info, filters, criteria, now)
+            try:
+                cache.set(key, summary, CACHE_SECONDS)
+            except Exception:
+                logger.warning("Could not cache industry summary", exc_info=True)
 
     offset = (filters.page - 1) * PAGE_SIZE
     ids = summary["job_ids"][offset:offset + PAGE_SIZE]
@@ -421,13 +485,18 @@ def industry_dashboard(user, filters, now, *, reuse=False):
 class IndustryApiEndpoints:
     def __init__(self, api: NinjaAPI):
         @api.get(
-            "dash/industry", response={200: schema.IndustryDashboard, 403: schema.ErrorDetail},
+            "dash/industry",
+            response={200: schema.IndustryDashboard, 403: schema.ErrorDetail, 503: schema.ErrorDetail},
             tags=["Industry"],
         )
         def get_industry_dashboard(request, filters: Query[IndustryFilters]):
             if not can_view_industry(request.user):
                 return 403, {"detail": _("Permission Denied")}
-            return industry_dashboard(
-                request.user, filters, timezone.now(),
-                reuse=request.headers.get("X-Industry-Reuse") == "1",
-            )
+            try:
+                with _limit_reads():
+                    return industry_dashboard(
+                        request.user, filters, timezone.now(),
+                        reuse=request.headers.get("X-Industry-Reuse") == "1",
+                    )
+            except _DashboardBusy:
+                return 503, {"detail": _("Industry data is busy. Try again shortly or choose a shorter period.")}

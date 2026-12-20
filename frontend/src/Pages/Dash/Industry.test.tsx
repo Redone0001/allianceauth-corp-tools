@@ -158,6 +158,22 @@ describe("Industry Dashboard", () => {
     expect(lastRequest().headers.get("X-Industry-Reuse")).toBeNull();
   });
 
+  it("keeps a busy search local and does not retry busy dashboard requests", async () => {
+    const user = show({ ...data, group_counts: { ...data.group_counts, installer_id: 10000 } });
+    const input = await screen.findByRole("combobox", { name: "Filter jobs" });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Busy" }, 503));
+    await user.type(input, "unlisted");
+    expect(await screen.findByText(/Filter search is busy/)).toBeVisible();
+    expect(screen.getByText("Local blueprint")).toBeVisible();
+    await user.keyboard("{Escape}");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Busy" }, 503));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Period" }), "90");
+    expect(await screen.findByText(/Industry data is busy/)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await user.click(screen.getByRole("button", { name: "Try 7 days" }));
+    expect(await screen.findByText("Local blueprint")).toBeVisible();
+  });
+
   it("pages a large breakdown and searches beyond the current page", async () => {
     const user = show({ ...data, group_counts: { ...data.group_counts, installer_id: 10000 } });
     await user.selectOptions(

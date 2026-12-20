@@ -21,6 +21,9 @@ import styles from "./Industry/Industry.module.css";
 type Filter = { field: Dimension; key: Group["key"]; label: string };
 type SelectGroup = (field: Dimension, group: Group) => void;
 
+const throwOnError = (error: unknown) =>
+  ![0, 408, 502, 503, 504].includes(getHttpStatus(error) ?? -1);
+
 function Coverage({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   const sources = [
@@ -275,11 +278,17 @@ function JobFilters({
     const timer = setTimeout(() => setDebounced(term), 250);
     return () => clearTimeout(timer);
   }, [term, remote]);
-  const { data: matches, isFetching } = useQuery({
+  const {
+    data: matches,
+    isFetching,
+    isError,
+  } = useQuery({
     queryKey: ["industry-search", query, debounced],
     queryFn: ({ signal }) => loadIndustry({ ...query, search: debounced }, signal),
     enabled: remote && term === debounced,
     retry: false,
+    refetchOnReconnect: false,
+    throwOnError,
     gcTime: 0,
   });
   const result = remote && term === debounced && matches ? matches : data;
@@ -307,7 +316,11 @@ function JobFilters({
       isLoading={remote && (term !== debounced || isFetching)}
       aria-label={t("Filter jobs")}
       placeholder={t("Filter by activity, item, location, pilot, corporation or status…")}
-      noOptionsMessage={() => t("No matching filters")}
+      noOptionsMessage={() =>
+        isError && remote && term === debounced
+          ? t("Filter search is busy. Try again shortly.")
+          : t("No matching filters")
+      }
     />
   );
 }
@@ -331,7 +344,7 @@ export default function IndustryDashboard() {
     setGroupPage(1);
     setPage(1);
   };
-  const { data, isFetching, isError, refetch } = useQuery({
+  const { data, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["industry", query],
     queryFn: ({ signal }) => {
       const reuse = !reload.current;
@@ -344,7 +357,8 @@ export default function IndustryDashboard() {
         ? previous
         : undefined,
     gcTime: 0,
-    throwOnError: (error) => ![0, 408, 502, 503, 504].includes(getHttpStatus(error) ?? -1),
+    refetchOnReconnect: false,
+    throwOnError,
   });
 
   const fields: Record<Dimension, string> = {
@@ -406,9 +420,11 @@ export default function IndustryDashboard() {
       </header>
       {isError && (
         <Alert variant="warning">
-          {t(
-            "The server could not return industry jobs in time. Reload or choose a shorter period.",
-          )}
+          {getHttpStatus(error) === 503
+            ? t("Industry data is busy. Try again shortly or choose a shorter period.")
+            : t(
+                "The server could not return industry jobs in time. Reload or choose a shorter period.",
+              )}
           {days !== 7 && (
             <Button className="ms-2" size="sm" onClick={() => changePeriod(7)}>
               {t("Try 7 days")}

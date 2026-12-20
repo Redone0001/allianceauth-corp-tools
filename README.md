@@ -129,6 +129,13 @@ Totals and trends include all matching jobs. Jobs and breakdowns have separate p
 Expand a job to inspect its source, IDs and timestamps. **Data coverage** shows the range of recorded industry checks for visible audits.
 Collection gaps and delayed updates can affect the results. The dashboard can reuse summaries for up to one minute.
 Each request checks access again. **Reload** bypasses the cached summary and reads the local data again.
+If a summary is already being calculated, wait for it to finish before reloading.
+On MariaDB each dashboard read has a 10-second statement limit. Stricter session limits still apply.
+If a read times out, select a shorter period. The dashboard never presents a partial summary.
+
+When upgrading from the first dashboard release, close old dashboard tabs and check for long-running
+industry queries before starting the migration. Earlier reads can delay index creation while MariaDB
+waits for a metadata lock. Restart the web workers with the new code before reopening the dashboard.
 
 ### Character Tracking
 
