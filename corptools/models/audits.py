@@ -251,7 +251,8 @@ class CharacterAudit(models.Model):
                        ('state_hr', 'Can access other character\'s data for own state.'),
                        ('guest_hr', 'Can access guest users\'s data for HR purposes.'),
                        ('global_hr', 'Can access other character\'s data for characters in any corp/alliance/state.'),
-                       ('view_pending_group_applicants', 'Can view pending join applicants for groups they lead.'))
+                       ('view_pending_group_applicants', 'Can view audits for pending applicants to groups they lead.'),
+                       ('view_group_member_audits', 'Can view audits for members of groups they lead.'))
         indexes = [
             models.Index(fields=['active']),
         ]

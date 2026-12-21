@@ -12,6 +12,7 @@ import { Form } from "react-bootstrap";
 const AccountList = () => {
   const { t } = useTranslation();
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [membersOnly, setMembersOnly] = useState(false);
   const [missingEsiOnly, setMissingEsiOnly] = useState(false);
   const [showBiomassed, setShowBiomassed] = useState(false);
 
@@ -98,8 +99,14 @@ const AccountList = () => {
     }),
   ];
 
-  const pendingApplicants = data?.filter((account) => account.pending_group_applicant);
-  const accounts = pendingOnly ? pendingApplicants : data;
+  const accounts =
+    pendingOnly || membersOnly
+      ? data?.filter(
+          (account) =>
+            (!pendingOnly || account.pending_group_applicant) &&
+            (!membersOnly || account.led_group_member),
+        )
+      : data;
   const missingEsiAccounts = accounts?.filter((account) =>
     account.characters?.some((character) => character.unlinked),
   );
@@ -113,13 +120,22 @@ const AccountList = () => {
 
   return (
     <>
-      {(pendingOnly || !!pendingApplicants?.length) && (
+      {(pendingOnly || data?.some((account) => account.pending_group_applicant)) && (
         <Form.Check
           className="mb-3"
           id="pending-applicants-only"
           label={t("Pending applicants only")}
           checked={pendingOnly}
           onChange={(event) => setPendingOnly(event.target.checked)}
+        />
+      )}
+      {(membersOnly || data?.some((account) => account.led_group_member)) && (
+        <Form.Check
+          className="mb-3"
+          id="group-members-only"
+          label={t("Members of groups I lead")}
+          checked={membersOnly}
+          onChange={(event) => setMembersOnly(event.target.checked)}
         />
       )}
       <Form.Check

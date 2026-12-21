@@ -4,16 +4,10 @@ from typing import List
 # Third Party
 from ninja import NinjaAPI
 
-# Django
-from django.db.models import Exists, F, OuterRef, Q
-
-# Alliance Auth
-from allianceauth.eveonline.models import EveCharacter
-
 # AA Example App
 from corptools import models
 from corptools.api import schema
-from corptools.api.helpers import add_unavailable_character_status, pending_group_join_requests
+from corptools.api.helpers import add_unavailable_character_status, audit_account_mains
 from corptools.managers import unlinked_character_records
 
 
@@ -29,17 +23,7 @@ class ListApiEndpoints:
             tags=self.tags
         )
         def get_account_list(request, orphans=False):
-            visible = models.CharacterAudit.objects.visible_eve_characters(request.user)
-            pending_requests = pending_group_join_requests(request.user).filter(
-                user_id=OuterRef("character_ownership__user_id"),
-            )
-            characters = EveCharacter.objects.annotate(
-                pending_group_applicant=Exists(pending_requests),
-            ).filter(
-                Q(pk__in=visible.order_by().values("pk")) | Q(pending_group_applicant=True),
-                character_id=F(
-                    "character_ownership__user__profile__main_character__character_id")
-            ).select_related(
+            characters = audit_account_mains(request.user).select_related(
                 'character_ownership',
                 'character_ownership__user__profile',
                 'character_ownership__user__profile__main_character',
@@ -61,6 +45,7 @@ class ListApiEndpoints:
                         output[main.character_id] = {
                             "main": main,
                             "pending_group_applicant": char.pending_group_applicant,
+                            "led_group_member": char.led_group_member,
                             "characters": [],
                             "biomassed_characters": [],
                         }

@@ -213,9 +213,18 @@ All permissions are filtered by main character, if a person has neutral alts loa
 | alliance_hr         | nill       | Can access other character's data for own alliance.                          | Alliance only level access                             |
 | corp_hr             | nill       | Can access other character's data for own corp.                              | Own Corp restricted level access                       |
 
-Grant `corptools.view_pending_group_applicants` alongside `corptools.view_characteraudit` to give reviewers read-only Member Audit access to applicants with a pending join request for a group they lead. Grant the permissions to a user, an Auth group, or an Auth state. Alliance Auth recognizes direct **Group Leaders** and members of **Group Leader Groups**, including membership assigned by a state-based Auto Groups rule. Set the leader assignments on the group that receives the join requests.
+#### Group leader audits
 
-Reviewers can use **Pending applicants only** in the Account List to find applicants and view their registered characters. The **Audit** column in **Group Management** opens the requester's main character audit in a new tab when the reviewer has access. The additional access expires as soon as the last qualifying request is approved, rejected, or withdrawn.
+Grant `corptools.view_characteraudit` and either or both permissions below to a user, an Auth group, or an Auth state. Each permission gives read-only **Member Audit** access to the main character and linked alts.
+
+| Permission | Account List filter | When access applies |
+| ---------- | ------------------- | ------------------- |
+| `corptools.view_group_member_audits` | **Members of groups I lead** | The account belongs to at least one group the reviewer leads. |
+| `corptools.view_pending_group_applicants` | **Pending applicants only** | The account has a pending join request for at least one group the reviewer leads. |
+
+Set **Group Leaders** or **Group Leader Groups** on each group to review. Alliance Auth recognizes leader group membership assigned by a state-based Auto Groups rule. The Account List includes internal groups with assigned leaders. For groups listed under **Group Management → Group Membership**, open the group and click **Audit** next to a member. The same link appears on join and leave requests when the reviewer can access that account.
+
+Applicant access ends when the last qualifying join request is approved, rejected, or withdrawn. Grant both permissions for continuous access after approval. Membership access ends when the member leaves the last qualifying group or the reviewer stops leading it. Any independent audit permissions still apply.
 
 ### Corporation
 
@@ -299,7 +308,7 @@ this is to be able to lookup location names.
 | `CORPTOOLS_GUEST_HR_STATES`  | `["Guest"]`                                          | Configurable list of states considered valid for `guest_hr` permission to see.                                                                               |
 | `CT_PAGINATION_SIZE`         | 30000                                                | Max items per page of data in the UI                                                                                                                         |
 | `CT_USERS_CAN_FORCE_REFRESH` | False                                                | Set to `True` to force cache invalidation on a regular user requesting updates from the UI. Superusers will always cache invalidate on requesting an update. |
-| `CT_GROUP_MANAGEMENT_AUDIT_LINKS` | True                                           | Set to `False` in `local.py` to hide the Audit column on the Group Management request tables.                                                                 |
+| `CT_GROUP_MANAGEMENT_AUDIT_LINKS` | True                                           | Set to `False` in `local.py` to hide the Audit column on Group Management request and member tables.                                                         |
 
 ## Contributing
 

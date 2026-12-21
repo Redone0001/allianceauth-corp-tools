@@ -9,7 +9,7 @@ from ninja.types import DictStrAny
 
 # Django
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Count, F, Q, QuerySet, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Sum, Value
 from django.db.models.functions import ExtractHour, TruncDate
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -56,12 +56,31 @@ class Paginator(LimitOffsetPagination):
         }
 
 
-def pending_group_join_requests(user):
-    if not user.has_perms(("corptools.view_characteraudit", "corptools.view_pending_group_applicants")):
-        return GroupRequest.objects.none()
+def audit_account_mains(user, *, groups_only=False):
+    """Return owned mains with independent, read-only applicant and member grants."""
+    can_view = user.has_perm("corptools.view_characteraudit")
+    applicants = can_view and user.has_perm("corptools.view_pending_group_applicants")
+    members = can_view and user.has_perm("corptools.view_group_member_audits")
+    pending = membership = Value(False)
+    if applicants or members:
+        groups = GroupManager.get_group_leaders_groups(user)
+        owner = OuterRef("character_ownership__user_id")
+        if applicants:
+            pending = Exists(GroupRequest.objects.filter(user_id=owner, group__in=groups, leave_request=False))
+        if members:
+            membership = Exists(groups.filter(user=owner))
+    elif groups_only:
+        return EveCharacter.objects.none()
 
-    groups = GroupManager.get_group_leaders_groups(user)
-    return GroupRequest.objects.filter(leave_request=False, group__in=groups)
+    access = Q(pending_group_applicant=True) | Q(led_group_member=True)
+    if not groups_only:
+        visible = models.CharacterAudit.objects.visible_eve_characters(user)
+        access |= Q(pk__in=visible.order_by().values("pk"))
+
+    return EveCharacter.objects.annotate(
+        pending_group_applicant=pending,
+        led_group_member=membership,
+    ).filter(access, pk=F("character_ownership__user__profile__main_character_id"))
 
 
 def has_corp_manager_permission(user):
@@ -149,12 +168,11 @@ def resolve_character_access(request, character_id, *, read_only_post=False):
 
     is_read = request.method in ("GET", "HEAD") or (read_only_post and request.method == "POST")
     if main is not None and is_read:
-        applicant_id = pending_group_join_requests(request.user).filter(
-            user__profile__main_character=main,
-            user__character_ownerships__character=main,
-        ).values_list("user_id", flat=True).first()
-        if applicant_id is not None:
-            characters = EveCharacter.objects.filter(character_ownership__user_id=applicant_id)
+        owner_id = audit_account_mains(request.user, groups_only=True).filter(
+            pk=main.pk,
+        ).values_list("character_ownership__user_id", flat=True).first()
+        if owner_id is not None:
+            characters = EveCharacter.objects.filter(character_ownership__user_id=owner_id)
             return None, main, characters, False
 
     return denied

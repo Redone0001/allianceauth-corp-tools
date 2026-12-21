@@ -7886,6 +7886,11 @@
             "title": "Pending Group Applicant",
             "type": "boolean"
           },
+          "led_group_member": {
+            "default": false,
+            "title": "Led Group Member",
+            "type": "boolean"
+          },
           "can_refresh": {
             "anyOf": [
               {

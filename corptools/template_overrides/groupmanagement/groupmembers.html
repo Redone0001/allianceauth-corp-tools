@@ -1,0 +1,12 @@
+{% extends "groupmanagement/groupmembers.html" %}
+{% load group_request_audit %}
+
+{% block extra_css %}
+    {{ block.super }}
+    {% include "corptools/group_audit_styles.html" %}
+{% endblock extra_css %}
+
+{% block extra_javascript %}
+    {% group_member_audit_links %}
+    {{ block.super }}
+{% endblock extra_javascript %}

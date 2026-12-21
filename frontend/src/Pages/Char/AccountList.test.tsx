@@ -8,7 +8,53 @@ import AccountList from "./AccountList";
 
 vi.mock("../../api/character", () => ({ getCharacterList: vi.fn() }));
 
+function renderList() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <AccountList />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe("AccountList", () => {
+  it("filters to members of groups I lead and keeps their audit links", async () => {
+    const main = {
+      character_id: 1,
+      character_name: "Group Member",
+      corporation_id: 10,
+      corporation_name: "Corp",
+    };
+    const applicant = { ...main, character_name: "Applicant", character_id: 2 };
+    vi.mocked(getCharacterList).mockResolvedValue([
+      {
+        main,
+        orphan: false,
+        pending_group_applicant: false,
+        led_group_member: true,
+        characters: [{ character: main, active: true }],
+      },
+      {
+        main: applicant,
+        orphan: false,
+        pending_group_applicant: true,
+        led_group_member: false,
+        characters: [{ character: applicant, active: true }],
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderList();
+    const filter = await screen.findByLabelText("Members of groups I lead");
+    await user.click(filter);
+    expect(screen.getByRole("link", { name: "Group Member" })).toHaveAttribute("href", "/audit/r/1/");
+    expect(screen.queryByRole("link", { name: "Applicant" })).not.toBeInTheDocument();
+    await user.click(filter);
+    expect(screen.getByRole("link", { name: "Applicant" })).toBeInTheDocument();
+  });
+
   it("previews accounts with missing character ESI independently of other audit issues", async () => {
     const main = {
       character_id: 1,
@@ -22,6 +68,7 @@ describe("AccountList", () => {
         main,
         orphan: false,
         pending_group_applicant: false,
+        led_group_member: false,
         characters: [
           { character: main, active: true },
           {
@@ -35,6 +82,7 @@ describe("AccountList", () => {
         main: otherMain,
         orphan: false,
         pending_group_applicant: true,
+        led_group_member: false,
         characters: [{ character: otherMain, active: false }],
         biomassed_characters: [
           {
@@ -47,16 +95,10 @@ describe("AccountList", () => {
     ]);
 
     const user = userEvent.setup();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <AccountList />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderList();
 
     const filter = await screen.findByLabelText("Only accounts with missing ESI (1)");
+    expect(screen.queryByLabelText("Members of groups I lead")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Other Account" })).toBeInTheDocument();
     expect(screen.queryByText("Former Alt (Biomassed)")).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Show Biomassed Characters"));

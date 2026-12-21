@@ -2,16 +2,25 @@ from itertools import chain
 
 from django import template
 from django.conf import settings
-from django.db.models import F
 
-from corptools.api.helpers import pending_group_join_requests
-from corptools.models import CharacterAudit
+from corptools.api.helpers import audit_account_mains
 
 register = template.Library()
 
 
-@register.inclusion_tag("corptools/group_request_audit_links.html", takes_context=True)
+@register.inclusion_tag("corptools/group_audit_links.html", takes_context=True)
 def group_request_audit_links(context):
+    requests = chain(context["acceptrequests"], context["leaverequests"])
+    return _audit_links(context, ((item.pk, item.main_char) for item in requests))
+
+
+@register.inclusion_tag("corptools/group_audit_links.html", takes_context=True)
+def group_member_audit_links(context):
+    members = ((member["user"].pk, member["main_char"]) for member in context["members"])
+    return _audit_links(context, members, group=context["group"])
+
+
+def _audit_links(context, rows, group=None):
     if not getattr(settings, "CT_GROUP_MANAGEMENT_AUDIT_LINKS", True):
         return {}
 
@@ -19,26 +28,18 @@ def group_request_audit_links(context):
     if not user.has_perm("corptools.view_characteraudit"):
         return {}
 
-    characters = {}
-    for group_request in chain(context["acceptrequests"], context["leaverequests"]):
-        main_character = group_request.main_char
-        if main_character is not None:
-            characters[group_request.pk] = main_character
-
+    characters = {key: main for key, main in rows if main is not None}
     if not characters:
         return {}
 
     main_ids = {character.pk for character in characters.values()}
-    visible_ids = set(CharacterAudit.objects.visible_eve_characters(user).filter(
-        pk__in=main_ids,
-    ).values_list("pk", flat=True))
-    visible_ids.update(pending_group_join_requests(user).filter(
-        user__profile__main_character_id__in=main_ids - visible_ids,
-        user__character_ownerships__character_id=F("user__profile__main_character_id"),
-    ).values_list("user__profile__main_character_id", flat=True))
-
-    return {"audit_links": {
-        request_id: character.character_id
-        for request_id, character in characters.items()
-        if character.pk in visible_ids
-    }}
+    visible_ids = set(audit_account_mains(user).filter(pk__in=main_ids).values_list("pk", flat=True))
+    return {
+        "group": group,
+        "table_type": "member" if group else "request",
+        "audit_links": {
+            key: character.character_id
+            for key, character in characters.items()
+            if character.pk in visible_ids
+        },
+    }

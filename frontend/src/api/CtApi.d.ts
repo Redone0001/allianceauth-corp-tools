@@ -2567,6 +2567,11 @@ export interface components {
        * @default false
        */
       pending_group_applicant: boolean;
+      /**
+       * Led Group Member
+       * @default false
+       */
+      led_group_member: boolean;
       /** Can Refresh */
       can_refresh?: boolean | null;
     };

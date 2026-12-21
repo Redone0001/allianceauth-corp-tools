@@ -95,6 +95,7 @@ class AccountStatus(Schema):
     main: Character
     orphan: bool = False
     pending_group_applicant: bool = False
+    led_group_member: bool = False
     can_refresh: Optional[bool] = None
 
 
