@@ -12,15 +12,8 @@ from eve_sde.models import ItemType
 # Django
 from django.utils import timezone
 
-try:
-    # V5.#
-    # Alliance Auth
-    from allianceauth.eveonline.providers import open_api_provider as eve_names
-except ImportError:
-    # V4.#
-    from allianceauth.eveonline.providers import provider as eve_names
-
 # Alliance Auth
+from allianceauth.eveonline.providers import open_api_provider as eve_names
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
 from esi.exceptions import ESIErrorLimitException
@@ -48,6 +41,29 @@ def update_all_eve_names(chunk=False):
         )
 
 
+def _update_affiliations(name, alliance_id, corporation_id=None):
+    # Auth's OpenAPI detail responses carry IDs. Resolve both names in one request.
+    ids = [eve_id for eve_id in (alliance_id, corporation_id) if eve_id]
+    names = {row.id: row.name for row in eve_names.post_names(ids)} if ids else {}
+
+    alliance = None
+    if alliance_id:
+        alliance, _ = EveName.objects.update_or_create(
+            eve_id=alliance_id,
+            defaults={"name": names[alliance_id], "category": EveName.ALLIANCE},
+        )
+    if corporation_id:
+        name.corporation, _ = EveName.objects.update_or_create(
+            eve_id=corporation_id,
+            defaults={
+                "name": names[corporation_id],
+                "category": EveName.CORPORATION,
+                "alliance": alliance,
+            },
+        )
+    name.alliance = alliance
+
+
 @shared_task(
     bind=True,
     base=QueueOnce,
@@ -63,45 +79,15 @@ def update_eve_name(self, id):
     if name.needs_update():
         try:
             if name.category == EveName.CHARACTER:
-                update = eve_names.get_character(id)
+                update, _ = eve_names.get_character(id, use_etag=False)
+                _update_affiliations(name, update.alliance_id, update.corporation_id)
                 name.name = update.name
-                if update.alliance:
-                    alliance, _ = EveName.objects.update_or_create(
-                        eve_id=update.alliance.id,
-                        defaults={
-                            'name': update.alliance.name,
-                            'category': EveName.ALLIANCE,
-                        }
-                    )
-                    name.alliance = alliance
-                if update.corp:
-                    corporation, _ = EveName.objects.update_or_create(
-                        eve_id=update.corp.id,
-                        defaults={
-                            'name': update.corp.name,
-                            'category': EveName.CORPORATION,
-                        }
-                    )
-                    if update.alliance:
-                        corporation.alliance_id = update.alliance.id
-                        corporation.save()
-                    name.corporation = corporation
-                name.save()
-            if name.category == EveName.CORPORATION:
-                update = eve_names.get_corp(id)
-                name.name = update.corporation_name
-                if update.alliance:
-                    alliance, _ = EveName.objects.update_or_create(
-                        eve_id=update.alliance.id,
-                        defaults={
-                            'name': update.alliance.name,
-                            'category': EveName.ALLIANCE,
-                        }
-                    )
-                    name.alliance = alliance
-                name.save()
-            if name.category == EveName.ALLIANCE:
-                update = eve_names.get_alliance(id)
+            elif name.category == EveName.CORPORATION:
+                update, _ = eve_names.get_corporation(id, use_etag=False)
+                _update_affiliations(name, update.alliance_id)
+                name.name = update.name
+            elif name.category == EveName.ALLIANCE:
+                update, _ = eve_names.get_alliance(id, use_etag=False)
                 name.name = update.name
             name.save()
         except ESIErrorLimitException as e:

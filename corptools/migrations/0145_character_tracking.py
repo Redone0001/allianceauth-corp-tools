@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("auth", "0012_alter_user_first_name_max_length"),
-        ("authentication", "0015_user_profiles"),
+        ("authentication", "0025_v5squash"),
         ("corptools", "0143_corporation_membership_filter"),
     ]
 

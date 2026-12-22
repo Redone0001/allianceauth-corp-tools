@@ -121,9 +121,9 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Updated Character Name"
-        mock_update.alliance = None
-        mock_update.corp = None
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = None
+        mock_update.corporation_id = None
+        mock_eve_names.get_character.return_value = mock_update, Mock()
 
         update_eve_name(self.character_id)
 
@@ -163,13 +163,16 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character With Corp And Alliance"
-        mock_update.alliance = mock_alliance
-        mock_update.corp = mock_corp
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = mock_alliance.id
+        mock_update.corporation_id = mock_corp.id
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_corp, mock_alliance]
 
         update_eve_name(self.character_id)
 
         self.character.refresh_from_db()
+        mock_eve_names.get_character.assert_called_once_with(self.character_id, use_etag=False)
+        mock_eve_names.post_names.assert_called_once_with([99999, 88888])
         self.assertEqual(self.character.name,
                          "Character With Corp And Alliance")
         self.assertIsNotNone(self.character.alliance)
@@ -210,9 +213,10 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character Name"
-        mock_update.alliance = mock_alliance
-        mock_update.corp = mock_corp
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = mock_alliance.id
+        mock_update.corporation_id = mock_corp.id
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_corp, mock_alliance]
 
         update_eve_name(self.character_id)
 
@@ -242,14 +246,18 @@ class TestUpdateEveName(TestCase):
         mock_get_error_flag.return_value = False
 
         mock_update = Mock()
-        mock_update.corporation_name = "Updated Corporation Name"
-        mock_update.alliance = None
-        mock_eve_names.get_corp.return_value = mock_update
+        self.corporation.alliance = self.alliance
+        self.corporation.save(update_fields=["alliance"])
+        mock_update.name = "Updated Corporation Name"
+        mock_update.alliance_id = None
+        mock_eve_names.get_corporation.return_value = mock_update, Mock()
 
         update_eve_name(self.corporation_id)
 
         self.corporation.refresh_from_db()
         self.assertEqual(self.corporation.name, "Updated Corporation Name")
+        self.assertIsNone(self.corporation.alliance)
+        mock_eve_names.post_names.assert_not_called()
 
     @patch("corptools.tasks.updates.set_error_count_flag")
     @patch("corptools.tasks.updates.eve_names")
@@ -277,9 +285,10 @@ class TestUpdateEveName(TestCase):
         mock_alliance.name = "Corporation's Alliance"
 
         mock_update = Mock()
-        mock_update.corporation_name = "Corporation With Alliance Name"
-        mock_update.alliance = mock_alliance
-        mock_eve_names.get_corp.return_value = mock_update
+        mock_update.name = "Corporation With Alliance Name"
+        mock_update.alliance_id = mock_alliance.id
+        mock_eve_names.get_corporation.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_alliance]
 
         update_eve_name(self.corporation_id)
 
@@ -314,7 +323,7 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Updated Alliance Name"
-        mock_eve_names.get_alliance.return_value = mock_update
+        mock_eve_names.get_alliance.return_value = mock_update, Mock()
 
         update_eve_name(self.alliance_id)
 
@@ -499,9 +508,10 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character Name"
-        mock_update.alliance = mock_alliance
-        mock_update.corp = None
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = mock_alliance.id
+        mock_update.corporation_id = None
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_alliance]
 
         self.assertFalse(EveName.objects.filter(
             eve_id=new_alliance_id).exists())
@@ -543,9 +553,10 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character Name"
-        mock_update.alliance = None
-        mock_update.corp = mock_corp
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = None
+        mock_update.corporation_id = mock_corp.id
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_corp]
 
         self.assertFalse(EveName.objects.filter(eve_id=new_corp_id).exists())
 
@@ -586,9 +597,10 @@ class TestUpdateEveName(TestCase):
         mock_alliance.name = "Updated Alliance Name"
 
         mock_update = Mock()
-        mock_update.corporation_name = "Corp Name"
-        mock_update.alliance = mock_alliance
-        mock_eve_names.get_corp.return_value = mock_update
+        mock_update.name = "Corp Name"
+        mock_update.alliance_id = mock_alliance.id
+        mock_eve_names.get_corporation.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_alliance]
 
         update_eve_name(self.corporation_id)
 
@@ -626,9 +638,10 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character Name"
-        mock_update.alliance = None
-        mock_update.corp = mock_corp
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = None
+        mock_update.corporation_id = mock_corp.id
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_corp]
 
         update_eve_name(self.character_id)
 
@@ -662,9 +675,10 @@ class TestUpdateEveName(TestCase):
 
         mock_update = Mock()
         mock_update.name = "Character Name"
-        mock_update.alliance = None
-        mock_update.corp = mock_corp
-        mock_eve_names.get_character.return_value = mock_update
+        mock_update.alliance_id = None
+        mock_update.corporation_id = mock_corp.id
+        mock_eve_names.get_character.return_value = mock_update, Mock()
+        mock_eve_names.post_names.return_value = [mock_corp]
 
         update_eve_name(self.character_id)
 

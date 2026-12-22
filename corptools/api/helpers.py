@@ -112,7 +112,7 @@ def get_alts_queryset(main_char):
         linked_characters = main_char.character_ownership.user.character_ownerships.all(
         ).values_list('character_id', flat=True)
 
-        return EveCharacter.objects.filter(id__in=linked_characters)
+        return EveCharacter.objects.filter(pk__in=linked_characters)
     except ObjectDoesNotExist:
         return EveCharacter.objects.filter(pk=main_char.pk)
 

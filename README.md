@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/pvyParts/allianceauth-corp-tools/actions/workflows/main.yml/badge.svg?branch=master)](https://github.com/pvyParts/allianceauth-corp-tools/actions/workflows/main.yml) [![PyPI version](https://badge.fury.io/py/allianceauth-corptools.svg)](https://badge.fury.io/py/allianceauth-corptools) ![Discord](https://img.shields.io/discord/399006117012832262?label=Support%20Server)
 
-**CorpTools V3.0.0 and newer are AllianceAuth V5 (Bootstrap 5) and Django ESI V9 (OpenAPI) Compatible**
+**This integration build targets Alliance Auth 5.5 and later in the 5.x and 6.x series with django-esi 10 or later.**
 
 ### Lightweight Toolbox of Bits and bobs for today's EVE Group on the go!
 
@@ -71,6 +71,19 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 ![contributors](https://contrib.rocks/image?repo=Solar-Helix-Independent-Transport/allianceauth-corp-tools)
 
 ## Installation
+
+### Testing the Alliance Auth 6 upgrade
+
+Use Python 3.12–3.14 for the integration test. Pin `allianceauth==6.0.0a2` explicitly in a separate environment. Auth 6.0.0a2 requires Django 6.1 and `django-celery-beat-next==2.10`. The latter provides the same Django app as the older `django-celery-beat`. Install only the distribution required by the selected Auth version. The current SDE releases require Python below 3.15.
+
+1. Back up the database and rehearse on a copy. Apply outstanding migrations on Auth 5 first. Auth 5.7.1 provides `python manage.py aa_v6_db_integrity_checks` for preflight checks.
+2. Check that every installed app supports Auth 6. In particular, the optional `allianceauth-securegroups==0.10.2` still references removed `eveonline` migrations and blocks migration when enabled.
+3. Install this build and run `python manage.py migrate` for all apps. Auth migrates the EVE primary keys and updates existing relations, including CorpTools audits, character groups and filters. No manual ID conversion is needed. This build updates migration dependencies without adding schema changes beyond CorpTools migration `0151`.
+4. Run `python manage.py collectstatic --noinput` to refresh the bundled UI.
+
+Upgrading from `3.5.1.post1` also applies ten CorpTools migrations after `0137`. Allow time for the industry job indexes in `0147`. Review new audit, tracking and dashboard permissions. For character tracking, configure the periodic task as described [below](#character-tracking). Reauthorize corporation tokens missing the mandatory member tracking or industry job scopes.
+
+For local regression tests with Redis available, use `tox -e py-aa56,py-aa57,py-aa6` for Auth 5.6.0, 5.7.1 and 6.0.0a2 respectively.
 
 ### Bare Metal
 

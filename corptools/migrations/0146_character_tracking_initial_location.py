@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("authentication", "0015_user_profiles"),
+        ("authentication", "0025_v5squash"),
         ("corptools", "0145_character_tracking"),
     ]
 

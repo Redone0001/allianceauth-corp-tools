@@ -10,7 +10,7 @@ from esi.models import Token
 
 from corptools import app_settings
 from corptools.auth_hooks import MemberAudit
-from corptools.models import FullyLoadedFilter
+from corptools.models import CharacterAudit, CorporationHistory, EveName, FullyLoadedFilter
 
 from . import CorptoolsTestCase
 
@@ -48,6 +48,26 @@ class TestUnlinkedCharacterStatus(CorptoolsTestCase):
         return response, {
             row["character"]["character_id"]: row for row in response.json()["characters"]
         }
+
+    def test_public_history_matches_owned_alt_by_primary_key(self):
+        # The ownership FK and the API's EVE ID differ on Auth 5.
+        alt = self.create_char(95001234, "History Alt", corp=self.corp1)
+        self.user1.character_ownerships.create(character=alt, owner_hash="history-alt")
+        former_corp = EveName.objects.create(
+            eve_id=98001234, name="Former Corp", category=EveName.CORPORATION,
+        )
+        CorporationHistory.objects.create(
+            character=CharacterAudit.objects.create(character=alt),
+            corporation_id=former_corp.eve_id, corporation_name=former_corp,
+            record_id=1, start_date=timezone.now(),
+        )
+
+        response = self.client.get(f"/audit/api/account/{alt.character_id}/pubdata")
+        self.assertEqual(response.status_code, 200)
+        histories = {row["character"]["character_id"]: row["history"] for row in response.json()}
+        self.assertEqual(set(histories), {self.char1.character_id, self.char2.character_id, alt.character_id})
+        self.assertIsNone(histories[self.char1.character_id])
+        self.assertEqual(histories[alt.character_id][0]["corporation"]["corporation_id"], former_corp.eve_id)
 
     def test_last_token_deleted_keeps_character_visible_as_an_issue(self):
         token = self.add_alt_token()

@@ -178,7 +178,7 @@ class StatusApiEndpoints:
                 }
                 try:
                     _o.update({
-                        "history": histories[character.id],
+                        "history": histories[character.pk],
                     })
                 except KeyError:
                     pass

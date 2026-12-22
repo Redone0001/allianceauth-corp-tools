@@ -37,8 +37,10 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
         return {row["main"]["character_id"]: row for row in response.json()}
 
     def test_group_management_links_to_visible_main_characters(self):
-        self.char5.character_id = 123456789
-        self.char5.save(update_fields=["character_id"])
+        main = self.create_char(123456789, "Applicant Main", corp=self.corp3)
+        self.applicant.character_ownerships.create(character=main, owner_hash="new-main")
+        self.applicant.profile.main_character = main
+        self.applicant.profile.save(update_fields=["main_character"])
         self.user1.user_permissions.add(self.view_audit, self.view_applicants)
         self.recruitment.authgroup.group_leaders.add(self.user1)
         GroupRequest.objects.create(group=self.recruitment, user=self.user1, leave_request=True)
@@ -48,7 +50,7 @@ class TestPendingGroupApplicants(CorptoolsTestCase):
         response = self.client.get(reverse("groupmanagement:management"))
 
         self.assertContains(response, 'id="corptools-group-request-audit"')
-        self.assertContains(response, f'href="/audit/r/{self.char5.character_id}/account/overview"')
+        self.assertContains(response, f'href="/audit/r/{main.character_id}/account/overview"')
         self.assertContains(response, f'href="/audit/r/{self.char1.character_id}/account/overview"')
         self.assertNotContains(response, f'href="/audit/r/{self.char3.character_id}/account/overview"')
         self.assertNotContains(response, 'href="/audit/r/0/account/overview"')
