@@ -1,12 +1,16 @@
 # Third Party
 from celery import shared_task
 
+# Django
+from django.core.cache import cache
+
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
 from esi.exceptions import HTTPClientError, HTTPNotModified, HTTPServerError
 
 from ...models import CorporationAudit
+from ...skyhooks import silo_cache_key
 from .. import app_settings
 from ..utils import (
     enqueue_next_task,
@@ -18,7 +22,12 @@ from .assets import corp_update_assets
 from .characters import update_character_logins_from_corp
 from .contracts import corp_contract_item_fetch, corp_contract_update
 from .indy import corp_update_industry_jobs
-from .sovereignty import corp_sovereignty_hub_detail_update, corp_sovereignty_hub_update
+from .sovereignty import (
+    corp_skyhook_silo_update,
+    corp_sovereignty_hub_detail_update,
+    corp_sovereignty_hub_update,
+    due_skyhook_silos,
+)
 from .structures import (
     corp_starbase_update,
     corp_structure_update,
@@ -191,6 +200,20 @@ def update_corp_sovereignty_hub_detail(self, corp_id: int, hub_id: int, force_re
 
 
 @shared_task(
+    bind=True, base=QueueOnce, name="corptools.tasks.update_corp_skyhook_silo",
+    once={"graceful": True, "unlock_before_run": True,
+          "keys": ["corp_id", "audit_id", "skyhook_id", "manual"]},
+)
+@rate_limited_task("60/15m", keys=["corp_id"])
+@esi_error_retry
+def update_corp_skyhook_silo(self, corp_id, audit_id, skyhook_id, manual=False):
+    corp_skyhook_silo_update(corp_id, audit_id, skyhook_id, manual=manual)
+    if manual:
+        # Keep the short-lived pending marker while Celery retries a rate limit.
+        cache.delete(f"{silo_cache_key(corp_id, audit_id, skyhook_id)}:pending")
+
+
+@shared_task(
     bind=True,
     base=QueueOnce,
     once={"graceful": True, "keys": ["corp_id"]},
@@ -205,6 +228,14 @@ def update_corp_sovereignty_hubs(self, corp_id: int, force_refresh: bool = False
             update_corp_sovereignty_hub_detail.apply_async(
                 priority=8,
                 args=[corp_id, hub_id]
+            )
+
+    # An empty or unchanged hub listing is normal for skyhook owners. None
+    # means the audit did not complete (for example, no eligible token).
+    if hub_ids is not None:
+        for index, (audit_id, hook_id) in enumerate(due_skyhook_silos(corp_id)):
+            update_corp_skyhook_silo.apply_async(
+                args=[corp_id, audit_id, hook_id, False], priority=8, countdown=index * 15,
             )
 
     return f"CT: Queued {len(hub_ids or [])} sovereignty hub detail fetches for corp {corp_id}"

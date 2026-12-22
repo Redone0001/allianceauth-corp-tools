@@ -41,6 +41,7 @@ Included "Bits and Bobs":
   - Wallets
   - Structures
     - Fuel Dashboard
+    - Skyhook Dashboard
     - Metenox Dashboard
     - Jump Bridge Dashboard
     - Sov Dashboard
@@ -104,6 +105,51 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 2. Add characters and corp tokens as required.
 
 ## Usage
+
+### Skyhook Dashboard
+
+Open **Corporation Audit → Dashboards → Skyhooks** or `/audit/corp/dashboard/skyhooks`.
+The page uses the same corporation and holding corporation structure permissions as Fuel.
+Filter by corporation, region, system or resource, or search for a constellation, planet or skyhook ID.
+Totals include all matching rows across pages.
+
+Set **Projection (days)** to any positive whole number. The default is 30 days.
+The reagent totals and per-planet estimates update in the browser. Resetting filters keeps the chosen duration.
+Estimates use each planet's yield and cycle length from local EVE static data. Gross production can exceed
+silo capacity over the selected period because the projection assumes continuous operation and regular collection.
+Hourly and daily rates, base power, workforce and silo capacities stay fixed when the duration changes.
+Planets with missing yield data stay in the table and are excluded from production totals.
+
+**Check silo** shows the secured and unsecured stock reported at the last production cycle alongside each
+storage limit. Times are UTC. A dash means the quantity is unknown. A reported zero displays as 0.
+Inactive skyhooks are marked. The projection still shows potential production at base yields.
+
+The gas and ice cards total the last reported quantities for the filtered skyhooks across all pages.
+Each card shows how many silos reported stock and how many of those readings are over a day old.
+Stale readings are included until they expire. Changing the projection period leaves stock and fill times unchanged.
+
+**Est. full** gives the UTC time each bay could reach capacity. Starting at the last reported cycle,
+the estimate [splits production equally between the bays](https://www.eveonline.com/news/view/equinox-update-enhanced-skyhooks)
+and rounds up to the next whole production cycle. It assumes no collections, raids or downtime.
+**Est. full since** means the estimated time has passed. **Full at last cycle** means the stock reading
+itself reached capacity. No future time is projected for an inactive skyhook or a bay missing stock,
+capacity or a usable production rate. These calculations use cached data only.
+
+The existing **Corporation Audit Update** schedule uses the **Sov Structures** token (Station Manager or
+Director). Keep this schedule enabled and restart the Celery workers when deploying the new task.
+No new periodic schedule, scopes or database migration are needed.
+
+- The sovereignty update checks the corporation's skyhook listing about once a day, including empty listings.
+- It queues a background detail request for each reagent skyhook without a successful check in the past
+  24 hours. Checks are staggered and rate limited per corporation. Power and workforce planets are skipped.
+- **Check silo** reuses results less than an hour old across all authorized users. Otherwise it requests
+  a check of that silo only. The page checks the local cache while the worker runs. A successful manual
+  check also counts toward the next daily refresh.
+- Opening, filtering and reloading the dashboard make no ESI calls. Failed silo checks keep the last
+  successful result, with a five-minute cooldown for ordinary failures. ESI rate limits use the shared
+  retry policy. Listings and stock expire after seven days without a successful check.
+
+If resource data is missing, check that `esde_load_sde` has populated `PlanetResource`.
 
 ### Industry Dashboard
 

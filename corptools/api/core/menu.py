@@ -249,6 +249,8 @@ class MenuApiEndpoints:
                 _dashboards["links"].append(
                     {"name": _("Fuel"), "link": "/audit/corp/dashboard/fuel"})
                 _dashboards["links"].append(
+                    {"name": _("Skyhooks"), "link": reverse("corptools:skyhook_dashboard")})
+                _dashboards["links"].append(
                     {"name": _("Metenox"), "link": "/audit/corp/dashboard/metenox"})
                 _dashboards["links"].append(
                     {"name": _("Bridges"), "link": "bridges"})

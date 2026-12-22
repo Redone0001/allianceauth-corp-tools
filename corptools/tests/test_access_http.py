@@ -255,7 +255,7 @@ class TestCorporationMenuPermissions(CorptoolsTestCase):
             "Overview", "Structures", "Pocos", "Starbases",
             "Sovereignty Hubs", "Sovereignty Map", "Wallets",
             "Assets", "Asset Overview", "Asset List", "Dashboards",
-            "Fuel", "Metenox", "Bridges", "Character Mining Ledger",
+            "Fuel", "Skyhooks", "Metenox", "Bridges", "Character Mining Ledger",
             "Activity Map",
         ):
             self.assertIn(expected, names)
@@ -291,6 +291,7 @@ class TestCorporationMenuPermissions(CorptoolsTestCase):
         self.assertNotIn("Structures", names)
         self.assertNotIn("Assets", names)
         self.assertNotIn("Fuel", names)
+        self.assertNotIn("Skyhooks", names)
         self.assertNotIn("Bridges", names)
 
     def test_holding_corp_structures_only_sees_structures_dashboards_not_wallets_or_assets(self):
@@ -305,6 +306,7 @@ class TestCorporationMenuPermissions(CorptoolsTestCase):
         self.assertIn("Structures", names)
         self.assertIn("Dashboards", names)
         self.assertIn("Fuel", names)
+        self.assertIn("Skyhooks", names)
         self.assertIn("Bridges", names)
         self.assertIn("Activity Map", names)
 

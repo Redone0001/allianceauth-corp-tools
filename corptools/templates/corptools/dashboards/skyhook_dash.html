@@ -1,0 +1,359 @@
+{% extends "allianceauth/base-bs5.html" %}
+{% load humanize i18n l10n tz %}
+
+{% block header_nav_collapse_left %}
+    {% include 'corptools/top_menu.html' %}
+{% endblock %}
+{% block page_title %}{% translate "Skyhook Dashboard" %}{% endblock %}
+
+{% block content %}
+{% timezone "UTC" %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-1">
+            <span class="text-uppercase fw-bold">{% translate "Corporation Logistics" %}</span>
+            {% if oldest %}
+                <span class="border-start ps-2{% if stale %} text-warning-emphasis{% endif %}">
+                    {% translate "Oldest listing" %} {{ oldest|date:"Y-m-d H:i" }} UTC
+                </span>
+            {% endif %}
+        </div>
+        <h2 class="mb-1">{% translate "Skyhook production" %}</h2>
+        <p class="text-muted mb-0">{% translate "Projections assume continuous operation at base yields. Stock reflects the last reported cycle." %}</p>
+    </div>
+    {% if has_rates %}
+        <div>
+            <label for="skyhook-duration" class="form-label fw-bold mb-1">{% translate "Projection (days)" %}</label>
+            <input id="skyhook-duration" class="form-control" type="number" inputmode="numeric" autocomplete="off"
+                   min="1" step="1" required value="{{ projection_days|unlocalize }}" aria-describedby="skyhook-duration-error">
+            <div class="invalid-feedback" id="skyhook-duration-error" role="alert">{% translate "Enter at least 1 whole day." %}</div>
+        </div>
+    {% endif %}
+</div>
+{% if stale %}
+    <p class="alert alert-warning">{% translate "Some skyhook listings are over two days old. Ownership may have changed." %}</p>
+{% endif %}
+{% if missing %}
+    <details class="alert alert-secondary"{% if not oldest %} open{% endif %}>
+        <summary>{% blocktranslate count count=missing|length %}{{ count }} corporation has no cached listing{% plural %}{{ count }} corporations have no cached listing{% endblocktranslate %}</summary>
+        <p class="mt-2 mb-1">{{ missing|join:", " }}</p>
+        {% translate "Use a Station Manager or Director token with Sov Structures enabled. The next corporation update will check for skyhooks." %}
+    </details>
+{% endif %}
+{% if skyhooks %}
+    <section class="row g-3 mb-3" aria-label="{% translate 'Filtered production estimates' %}" aria-live="polite">
+        {% for reagent in reagents %}
+            <div class="col-12 col-md-6 col-xl">
+                <div class="card h-100" data-reagent-card="{{ reagent.type.pk|unlocalize }}">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            {% if reagent.type.pk == 81143 %}
+                                <i class="fa-solid fa-fire text-warning" aria-hidden="true"></i>
+                            {% elif reagent.type.pk == 81144 %}
+                                <i class="fa-solid fa-snowflake text-info" aria-hidden="true"></i>
+                            {% endif %}
+                            <h3 class="h5 mb-0">{{ reagent.type.name }}</h3>
+                            <span class="ms-auto small text-muted">{% translate "Skyhooks" %} <strong data-count>{{ reagent.count|intcomma }}</strong></span>
+                        </div>
+                        <div class="mb-2">
+                            <strong class="h2 fw-bold text-break" data-projected>{% if reagent.rates %}{{ reagent.projected|floatformat:"-2g" }}{% else %}—{% endif %}</strong>
+                            <span class="text-muted text-nowrap">{% translate "units" %} / <span data-duration-label>{{ projection_days }} {% translate "days" %}</span></span>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between gap-2 small text-muted">
+                            <span>{% translate "Per hour" %} <strong data-hourly>{% if reagent.rates %}{{ reagent.hourly|floatformat:"-2g" }}{% else %}—{% endif %}</strong></span>
+                            <span>{% translate "Per day" %} <strong data-daily>{% if reagent.rates %}{{ reagent.daily|floatformat:"-2g" }}{% else %}—{% endif %}</strong></span>
+                        </div>
+                        <div class="border-top mt-3 pt-2">
+                            <div class="d-flex flex-wrap justify-content-between gap-1 small mb-2">
+                                <span class="fw-semibold">{% translate "Reported stock" %}</span>
+                                <span class="text-muted">
+                                    <span data-coverage>{{ reagent.reported|intcomma }} / {{ reagent.count|intcomma }}</span> {% translate "silos" %}
+                                    <span class="text-warning-emphasis fw-bold" data-stale-note {% if not reagent.stale %}hidden{% endif %}>
+                                        · <span data-stale-count>{{ reagent.stale|intcomma }}</span> {% translate "stale" %}
+                                    </span>
+                                </span>
+                            </div>
+                            <div class="d-flex flex-wrap justify-content-between gap-2">
+                                <div>
+                                    <div class="small text-muted">{% translate "Secured" %}</div>
+                                    <strong class="fs-5" data-stock-secured>{% if reagent.reported %}{{ reagent.secured|intcomma }}{% else %}—{% endif %}</strong>
+                                </div>
+                                <div class="text-end">
+                                    <div class="small text-muted">{% translate "Unsecured" %}</div>
+                                    <strong class="fs-5" data-stock-unsecured>{% if reagent.reported %}{{ reagent.unsecured|intcomma }}{% else %}—{% endif %}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+        <div class="col-12 col-xl">
+            <div class="card h-100">
+                <div class="card-body row row-cols-2 g-2 align-items-center">
+                    <div>
+                        <div class="small text-muted">{% translate "Skyhooks" %}</div>
+                        <strong class="h4" id="hook-count">{{ skyhooks|length|intcomma }}</strong>
+                    </div>
+                    <div>
+                        <div class="small text-muted">{% translate "Systems" %}</div>
+                        <strong class="h4" id="hook-systems">{{ systems|intcomma }}</strong>
+                    </div>
+                    <div>
+                        <div class="small text-muted">{% translate "Base power" %}</div>
+                        <strong class="h4" id="hook-power">{{ power|intcomma }}</strong>
+                    </div>
+                    <div>
+                        <div class="small text-muted">{% translate "Base workforce" %}</div>
+                        <strong class="h4" id="hook-workforce">{{ workforce|intcomma }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+    {% if unknown %}
+        <p class="alert alert-warning">{% blocktranslate count count=unknown %}{{ count }} planet has incomplete resource data and is excluded from production totals.{% plural %}{{ count }} planets have incomplete resource data and are excluded from production totals.{% endblocktranslate %} {% translate "Check the local EVE static data." %}</p>
+    {% endif %}
+    <section class="card" aria-labelledby="skyhook-table-title">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <h3 id="skyhook-table-title" class="h5 mb-0 me-auto">{% translate "Production by planet" %}</h3>
+                <select class="form-select form-select-sm w-auto mw-100" data-filter="owner" aria-label="{% translate 'Corporation' %}">
+                    <option value="">{% translate "All corporations" %}</option>
+                </select>
+                <select class="form-select form-select-sm w-auto mw-100" data-filter="region" aria-label="{% translate 'Region' %}">
+                    <option value="">{% translate "All regions" %}</option>
+                </select>
+                <select class="form-select form-select-sm w-auto mw-100" data-filter="system" aria-label="{% translate 'System' %}">
+                    <option value="">{% translate "All systems" %}</option>
+                </select>
+                <select class="form-select form-select-sm w-auto mw-100" data-filter="resource" aria-label="{% translate 'Resource' %}">
+                    <option value="">{% translate "All resources" %}</option>
+                </select>
+                <button class="btn btn-sm btn-outline-primary" type="button" id="reset-skyhooks">{% translate "Reset filters" %}</button>
+            </div>
+            <p class="small text-muted mb-2">{% translate "Fill times assume each bay receives half the production, with no collections, raids or downtime." %}</p>
+            <div class="table-responsive">
+                <table id="skyhooks" class="table table-sm table-hover align-middle text-nowrap w-100"
+                       data-csrf-token="{{ csrf_token }}" data-checking="{% translate 'Checking silo…' %}"
+                       data-waiting="{% translate 'Still queued. Check again shortly.' %}"
+                       data-failed="{% translate 'Could not check silo. Reload the page and try again.' %}">
+                    <thead class="small">
+                        <tr>
+                            <th scope="col">{% translate "Planet" %}</th>
+                            <th scope="col" class="resource">{% translate "Resource" %}</th>
+                            <th scope="col" class="text-end projection" aria-label="{% translate 'Projected production' %}"><span data-duration-label>{{ projection_days }} {% translate "days" %}</span></th>
+                            <th scope="col" class="text-end">{% translate "Rates" %}</th>
+                            <th scope="col" class="px-2 silo">{% translate "Silo stock / capacity" %} <span class="text-muted fw-normal">(UTC)</span></th>
+                            <th scope="col" class="text-end">{% translate "Power" %}</th>
+                            <th scope="col" class="text-end">{% translate "Workforce" %}</th>
+                            <th scope="col" class="owner ps-3">{% translate "Corporation" %}</th>
+                            <th scope="col" class="region">{% translate "Region" %}</th>
+                            <th scope="col" class="system">{% translate "System" %}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for hook in skyhooks %}
+                            <tr data-system="{{ hook.planet.solar_system_id|default:''|unlocalize }}"
+                                data-reagent="{{ hook.reagent.pk|default:''|unlocalize }}"
+                                data-hourly="{{ hook.hourly|unlocalize }}"
+                                data-power="{{ hook.power|default:0|unlocalize }}"
+                                data-workforce="{{ hook.workforce|default:0|unlocalize }}">
+                                <td title="{% translate 'Skyhook' %} #{{ hook.id|unlocalize }}">
+                                    <strong>{% if hook.planet.name %}{{ hook.planet.name }}{% else %}#{{ hook.planet_id|unlocalize }}{% endif %}</strong>
+                                    <div class="small text-muted">{{ hook.planet.solar_system.constellation.region.name|default:"—" }}</div>
+                                    <span class="visually-hidden">{{ hook.planet.solar_system.constellation.name }} {{ hook.planet.item_type.name }} #{{ hook.id|unlocalize }}</span>
+                                </td>
+                                <td data-search="{{ hook.resource_name }}">
+                                    {{ hook.resource_name }}
+                                    <div class="small text-muted">{{ hook.planet.item_type.name }}</div>
+                                </td>
+                                <td class="text-end fw-bold" data-order="{{ hook.projected|default:0|unlocalize }}">{{ hook.projected|floatformat:"-2g"|default:"—" }}</td>
+                                <td class="text-end small" data-order="{{ hook.hourly|default:0|unlocalize }}">
+                                    {% if hook.hourly is not None %}
+                                        <div>{{ hook.hourly|floatformat:"-2g" }} {% translate "/ hr" %}</div>
+                                        <div>{{ hook.daily|floatformat:"-2g" }} {% translate "/ day" %}</div>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="px-2">
+                                    {% if hook.reagent %}
+                                        {% include "corptools/dashboards/skyhook_silo.html" %}
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="text-end" data-order="{{ hook.power|default:0|unlocalize }}">{{ hook.power|default:"—"|intcomma }}</td>
+                                <td class="text-end" data-order="{{ hook.workforce|default:0|unlocalize }}">{{ hook.workforce|default:"—"|intcomma }}</td>
+                                <td class="text-wrap ps-3" title="{% translate 'Checked' %} {{ hook.checked|date:'Y-m-d H:i' }} UTC">{{ hook.owner }}</td>
+                                <td>{{ hook.planet.solar_system.constellation.region.name|default:"—" }}</td>
+                                <td>{{ hook.planet.solar_system.name|default:"—" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+{% elif oldest %}
+    <p class="alert alert-info">{% translate "No skyhooks were reported by the corporations checked." %}</p>
+{% elif not missing %}
+    <p class="alert alert-info">{% translate "No corporations are visible to this account." %}</p>
+{% endif %}
+{% endtimezone %}
+{% endblock %}
+
+{% block extra_css %}
+    {% if skyhooks %}{% include table_css %}{% endif %}
+{% endblock %}
+
+{% block extra_javascript %}
+{% if skyhooks %}
+    {% include table_js %}
+    <script>
+        (() => {
+            const locale = document.documentElement.lang || undefined;
+            const number = new Intl.NumberFormat(locale, {maximumFractionDigits: 2});
+            const dayLabel = new Intl.NumberFormat(locale, {style: 'unit', unit: 'day', unitDisplay: 'long'});
+            const cards = document.querySelectorAll('[data-reagent-card]');
+            const filters = document.querySelectorAll('#skyhook-table-title ~ select');
+            const duration = document.getElementById('skyhook-duration');
+            let days = duration?.valueAsNumber ?? {{ projection_days|unlocalize }};
+
+            function emptyTotals() {
+                return {count: 0, rates: 0, hourly: 0, reported: 0, stale: 0, secured: 0, unsecured: 0};
+            }
+
+            function updateTotals(table) {
+                const rows = table.rows({search: 'applied'}).nodes().toArray();
+                const systems = new Set();
+                const totals = new Map();
+                let power = 0;
+                let workforce = 0;
+                for (const row of rows) {
+                    const {dataset} = row;
+                    if (dataset.system) systems.add(dataset.system);
+                    power += Number(dataset.power);
+                    workforce += Number(dataset.workforce);
+                    if (!dataset.reagent) continue;
+                    const sum = totals.get(dataset.reagent) || emptyTotals();
+                    sum.count++;
+                    if (dataset.hourly) {
+                        sum.rates++;
+                        sum.hourly += Number(dataset.hourly);
+                    }
+                    const stock = row.querySelector('[data-silo][data-secured]')?.dataset;
+                    if (stock) {
+                        sum.reported++;
+                        if (stock.stale !== undefined) sum.stale++;
+                        sum.secured += Number(stock.secured);
+                        sum.unsecured += Number(stock.unsecured);
+                    }
+                    totals.set(dataset.reagent, sum);
+                }
+                document.getElementById('hook-count').textContent = number.format(rows.length);
+                document.getElementById('hook-systems').textContent = number.format(systems.size);
+                document.getElementById('hook-power').textContent = number.format(power);
+                document.getElementById('hook-workforce').textContent = number.format(workforce);
+                for (const card of cards) {
+                    const sum = totals.get(card.dataset.reagentCard) || emptyTotals();
+                    const missingRates = sum.count && !sum.rates;
+                    card.querySelector('[data-count]').textContent = number.format(sum.count);
+                    card.querySelector('[data-hourly]').textContent = missingRates ? '—' : number.format(sum.hourly);
+                    card.querySelector('[data-daily]').textContent = missingRates ? '—' : number.format(sum.hourly * 24);
+                    card.querySelector('[data-projected]').textContent = missingRates ? '—' : number.format(sum.hourly * 24 * days);
+                    card.querySelector('[data-stock-secured]').textContent = sum.reported ? number.format(sum.secured) : '—';
+                    card.querySelector('[data-stock-unsecured]').textContent = sum.reported ? number.format(sum.unsecured) : '—';
+                    card.querySelector('[data-coverage]').textContent = number.format(sum.reported) + ' / ' + number.format(sum.count);
+                    card.querySelector('[data-stale-note]').hidden = !sum.stale;
+                    card.querySelector('[data-stale-count]').textContent = number.format(sum.stale);
+                }
+            }
+
+            const table = $('#skyhooks').DataTable({
+                pageLength: 25,
+                autoWidth: false,
+                order: [[2, 'desc'], [0, 'asc']],
+                columnDefs: [{targets: 'silo', orderable: false}, {targets: ['system', 'region'], visible: false}],
+                dom: '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lf>' +
+                     '<"table-responsive"t><"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
+                drawCallback() { updateTotals(this.api()); }
+            });
+            const skyhooks = document.getElementById('skyhooks');
+            skyhooks.addEventListener('click', async event => {
+                const button = event.target.closest('[data-silo-url]');
+                if (!button || button.disabled) return;
+                const cell = button.closest('td');
+                const status = cell.querySelector('[data-silo-status]');
+                button.disabled = true;
+                status.textContent = skyhooks.dataset.checking;
+                try {
+                    const url = button.dataset.siloUrl;
+                    let response = await fetch(url, {
+                        method: 'POST', redirect: 'error',
+                        headers: {'X-CSRFToken': skyhooks.dataset.csrfToken},
+                    });
+                    // Only the POST can queue work. Poll the shared cache for a short time.
+                    for (let attempt = 0; response.status === 202 && attempt < 10; attempt++) {
+                        await new Promise(resolve => setTimeout(resolve, 1500));
+                        response = await fetch(url, {redirect: 'error'});
+                    }
+                    if (response.status === 202) {
+                        status.textContent = skyhooks.dataset.waiting;
+                        return;
+                    }
+                    if (!response.ok) throw new Error();
+                    const update = new DOMParser().parseFromString(await response.text(), 'text/html');
+                    const silo = update.querySelector('[data-silo]');
+                    if (!silo) throw new Error();
+                    cell.replaceChildren(silo);
+                    table.cell(cell).invalidate('dom').draw(false);
+                } catch {
+                    status.textContent = skyhooks.dataset.failed;
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            if (duration) {
+                duration.addEventListener('input', () => {
+                    const value = duration.valueAsNumber;
+                    const valid = Number.isSafeInteger(value) && value >= 1;
+                    duration.classList.toggle('is-invalid', !valid);
+                    duration.setAttribute('aria-invalid', String(!valid));
+                    if (!valid || value === days) return;
+                    days = value;
+                    for (const label of document.querySelectorAll('[data-duration-label]')) {
+                        label.textContent = dayLabel.format(days);
+                    }
+                    // Update hidden pages and filtered rows too, including DataTables' sort and search data.
+                    table.cells(null, '.projection').every(function () {
+                        const cell = this.node();
+                        const row = cell.parentElement.dataset;
+                        if (!row.hourly) return;
+                        const projected = Number(row.hourly) * 24 * days;
+                        cell.dataset.order = projected;
+                        cell.textContent = number.format(projected);
+                        this.invalidate('dom');
+                    });
+                    table.draw(false);
+                });
+                duration.addEventListener('blur', () => {
+                    duration.value = days;
+                    duration.classList.remove('is-invalid');
+                    duration.removeAttribute('aria-invalid');
+                });
+            }
+            for (const filter of filters) {
+                const column = table.column('.' + filter.dataset.filter);
+                const values = new Set(column.nodes().toArray().map(cell => cell.dataset.search || cell.textContent.trim()));
+                for (const value of [...values].sort()) filter.add(new Option(value, value));
+                filter.addEventListener('change', () => {
+                    const match = $.fn.dataTable.util.escapeRegex(filter.value);
+                    column.search(match ? '^' + match + '$' : '', true, false).draw();
+                });
+            }
+            document.getElementById('reset-skyhooks').addEventListener('click', () => {
+                for (const filter of filters) filter.value = '';
+                table.search('').columns().search('').draw();
+            });
+        })();
+    </script>
+{% endif %}
+{% endblock %}

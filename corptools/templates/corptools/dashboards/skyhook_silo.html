@@ -1,0 +1,49 @@
+{% load humanize i18n l10n tz %}
+{% timezone "UTC" %}
+<div class="small" data-silo
+     {% if hook.reported %}data-secured="{{ hook.silo.secured|unlocalize }}" data-unsecured="{{ hook.silo.unsecured|unlocalize }}"{% endif %}
+     {% if hook.silo_stale %}data-stale{% endif %}>
+    {% for bay in hook.bays %}
+        <div class="d-flex justify-content-between gap-2">
+            <span>{{ bay.label }}</span>
+            <span><strong>{{ bay.stock|default_if_none:"—"|intcomma }}</strong>
+                <span class="text-muted">/ {{ bay.capacity|default_if_none:"—"|intcomma }}</span></span>
+        </div>
+        {% if bay.full %}
+            <div class="text-end fw-bold text-warning-emphasis">{% translate "Full at last cycle" %}</div>
+        {% elif bay.full_at %}
+            <div class="d-flex justify-content-between gap-2 {% if bay.due %}text-warning-emphasis fw-bold{% else %}text-muted{% endif %}">
+                <span>{% if bay.due %}{% translate "Est. full since" %}{% else %}{% translate "Est. full" %}{% endif %}</span>
+                <time datetime="{{ bay.full_at|date:'c' }}">{{ bay.full_at|date:"M j, Y H:i" }}</time>
+            </div>
+        {% endif %}
+    {% endfor %}
+    <div class="d-flex justify-content-between align-items-center gap-2">
+        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1"
+                data-silo-url="{% url 'corptools:skyhook_silo' hook.corp_id hook.id %}"
+                aria-label="{% translate 'Check silo' %} #{{ hook.id }}">
+            <i class="fa-solid fa-rotate" aria-hidden="true"></i> {% translate "Check silo" %}
+        </button>
+        {% if hook.silo %}
+            <span class="{% if hook.silo_stale %}text-warning-emphasis fw-bold{% else %}text-muted{% endif %}"
+                  title="{% translate 'Checked' %} {{ hook.silo.checked|date:'Y-m-d H:i' }} UTC">
+                {% if hook.silo.last_cycle %}{% translate "Cycle" %} {{ hook.silo.last_cycle|date:"M j H:i" }}
+                {% else %}{% translate "No stock reported" %}{% endif %}
+            </span>
+        {% else %}
+            <span class="text-muted">{% translate "Not checked" %}</span>
+        {% endif %}
+    </div>
+    {% if hook.silo_stale %}<div class="text-warning-emphasis fw-bold">{% translate "Stale" %} · {% translate "checked" %} {{ hook.silo.checked|date:"M j, H:i" }} UTC</div>{% endif %}
+    {% if hook.silo and not hook.silo.active %}<div class="fw-semibold">{% translate "Inactive" %}</div>{% endif %}
+    <div class="text-wrap" data-silo-status role="status">
+        {% if hook.silo_error %}
+            {% translate "Check failed. Try again in 5 minutes." %}
+        {% elif cached %}
+            {% translate "Cached" %} · {% translate "checked" %} {{ hook.silo.checked|date:"H:i" }} UTC
+        {% elif refreshed %}
+            {% translate "Checked" %} {{ hook.silo.checked|date:"H:i" }} UTC
+        {% endif %}
+    </div>
+</div>
+{% endtimezone %}

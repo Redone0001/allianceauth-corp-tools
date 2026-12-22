@@ -13,6 +13,7 @@ from django_celery_beat.models import CrontabSchedule, PeriodicTask
 # Django
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import redirect, render
@@ -23,6 +24,9 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_http_methods, require_safe
 
 # Alliance Auth
 from allianceauth.crontab.utils import offset_cron
@@ -35,7 +39,11 @@ from esi.views import sso_redirect
 from . import __version__, app_settings
 from .access_log import log_audit_page
 from .api.corporation import dashboards
-from .api.helpers import can_view_industry, format_hours_as_duration
+from .api.helpers import (
+    can_view_industry,
+    format_hours_as_duration,
+    has_corp_manager_permission,
+)
 from .forms import UploadForm
 from .models import (
     CharacterAudit,
@@ -48,6 +56,13 @@ from .models import (
     SkillList,
     Structure,
 )
+from .skyhooks import (
+    silo_cache_key,
+    silo_context,
+    silo_is_fresh,
+    skyhook_dashboard_context,
+    visible_silo,
+)
 from .tasks import (
     ETAG_CLEAR_GROUPS,
     check_account,
@@ -58,6 +73,7 @@ from .tasks import (
     update_all_locations,
     update_character,
     update_corp,
+    update_corp_skyhook_silo,
 )
 from .tasks.tracking import ensure_tracking_schedule
 
@@ -754,6 +770,64 @@ def fuel_levels(request):
         'total_hourly_fuel': total_hourly_fuel,
     }
     return render(request, 'corptools/dashboards/fuel_dash.html', context=context)
+
+
+def _check_skyhook_access(user):
+    if not (has_corp_manager_permission(user) or user.has_perm("corptools.holding_corp_structures")):
+        raise PermissionDenied("No perms to view")
+
+
+@login_required
+@require_safe
+@never_cache
+def skyhook_dashboard(request):
+    _check_skyhook_access(request.user)
+    # Prefer the locally bundled DataTables on newer Alliance Auth versions.
+    return render(request, "corptools/dashboards/skyhook_dash.html", {
+        **skyhook_dashboard_context(request.user),
+        "table_css": ["bundles/datatables-2-css-bs5.html", "bundles/datatables-css-bs5.html"],
+        "table_js": ["bundles/datatables-2-js-bs5.html", "bundles/datatables-js-bs5.html"],
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+@csrf_protect
+@never_cache
+def skyhook_silo(request, corp_id, skyhook_id):
+    """POST requests a check. GET only reads status and the latest cached stock."""
+    _check_skyhook_access(request.user)
+    hook = visible_silo(request.user, corp_id, skyhook_id)
+    if not hook:
+        raise Http404
+
+    key = silo_cache_key(corp_id, hook["audit_id"], skyhook_id)
+    pending = f"{key}:pending"
+    snapshot = cache.get(key)
+    fresh = silo_is_fresh(snapshot, manual=True)
+    if not fresh:
+        if cache.get(f"{key}:failed"):
+            hook["silo_error"] = True
+        elif cache.get(pending) or cache.get(f"{key}:running"):
+            return JsonResponse({"pending": True}, status=202)
+        elif request.method == "POST":
+            if cache.add(pending, True, timeout=300):
+                try:
+                    update_corp_skyhook_silo.apply_async(
+                        args=[corp_id, hook["audit_id"], skyhook_id, True], priority=4,
+                    )
+                except Exception:
+                    cache.delete(pending)
+                    logger.exception("CT: Failed to queue silo check for skyhook %s", skyhook_id)
+                    return JsonResponse({"pending": False}, status=503)
+            return JsonResponse({"pending": True}, status=202)
+
+    hook.update(silo_context(hook["resource"], snapshot))
+    return render(request, "corptools/dashboards/skyhook_silo.html", {
+        "hook": hook,
+        "cached": fresh and request.method == "POST",
+        "refreshed": fresh and request.method == "GET",
+    })
 
 
 @login_required
