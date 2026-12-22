@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from ... import app_settings
+from ...models.dashboard_access import CorporationDashboard, has_structure_access
 from .. import schema
 from ..helpers import has_corp_manager_permission
 
@@ -202,8 +203,7 @@ class MenuApiEndpoints:
             # checks (own/alliance/state/global_corp_manager, show_if_director
             # via CorporationAudit.objects.visible_to()).
             manager_tier = has_corp_manager_permission(user)
-            has_structures = manager_tier or user.has_perm(
-                "corptools.holding_corp_structures")
+            has_structures = has_structure_access(user)
             has_wallets = manager_tier or user.has_perm(
                 "corptools.holding_corp_wallets")
             has_assets = manager_tier or user.has_perm(
@@ -245,11 +245,13 @@ class MenuApiEndpoints:
             if manager_tier:
                 _dashboards["links"].append(
                     {"name": _("Industry Dashboard"), "link": reverse("corptools:industry_dashboard")})
-            if has_structures:
+            if CorporationDashboard.FUEL.can_view(user):
                 _dashboards["links"].append(
-                    {"name": _("Fuel"), "link": "/audit/corp/dashboard/fuel"})
+                    {"name": _("Fuel"), "link": reverse("corptools:fuel_dashboard")})
+            if CorporationDashboard.SKYHOOK.can_view(user):
                 _dashboards["links"].append(
                     {"name": _("Skyhooks"), "link": reverse("corptools:skyhook_dashboard")})
+            if has_structures:
                 _dashboards["links"].append(
                     {"name": _("Metenox"), "link": "/audit/corp/dashboard/metenox"})
                 _dashboards["links"].append(
@@ -265,7 +267,7 @@ class MenuApiEndpoints:
 
             # Mirrors at_a_glance.check_permisions: manager-tier or
             # holding_corp_structures.
-            if manager_tier or user.has_perm("corptools.holding_corp_structures"):
+            if has_structures:
                 out.append({"name": _("Overview"), "link": "glance"})
 
             if len(_structures["links"]):

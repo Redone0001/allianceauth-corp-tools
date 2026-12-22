@@ -7,7 +7,8 @@ from django.apps import apps
 from django.contrib import admin
 from django.db import transaction
 from django.utils.html import format_html
-from django.utils.translation import gettext_lazy as _, ngettext
+from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 
 from . import app_settings, models
 from .constants.assets import LOCATION_FLAG_CHOICES
@@ -47,6 +48,63 @@ class EveLocationAdmin(admin.ModelAdmin):
 @admin.register(models.CorptoolsConfiguration)
 class ConfigAdmin(AutocompleteMediaMixin, SingletonModelAdmin):
     autocomplete_fields = ["holding_corps"]
+
+
+class DashboardAccessForm(forms.ModelForm):
+    class Meta:
+        model = models.DashboardAccess
+        fields = ("group", "dashboard", "all_corporations", "corporations")
+
+    def clean(self):
+        data = super().clean()
+        group, name = data.get("group"), data.get("dashboard")
+        if group and name:
+            dashboard = models.CorporationDashboard(name)
+            if not dashboard.groups().filter(pk=group.pk).exists():
+                self.add_error("group", _("Grant corptools.%(permission)s to this group first.") % {
+                    "permission": dashboard.codename,
+                })
+        if "corporations" in data:
+            if data.get("all_corporations") and data["corporations"]:
+                self.add_error("corporations", _("Clear the selection to grant access to all audited corporations."))
+            elif not data.get("all_corporations") and not data["corporations"]:
+                self.add_error("corporations", _("Select at least one corporation or check All audited corporations."))
+        return data
+
+
+@admin.register(models.DashboardAccess)
+class DashboardAccessAdmin(admin.ModelAdmin):
+    form = DashboardAccessForm
+    filter_horizontal = ("corporations",)
+    list_display = ("group", "dashboard", "scope")
+    list_filter = ("dashboard", "all_corporations")
+    search_fields = ("group__name", "corporations__corporation__corporation_name")
+    list_select_related = ("group",)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "group":
+            dashboard = models.CorporationDashboard
+            groups = dashboard.FUEL.groups() | dashboard.SKYHOOK.groups()
+            kwargs["queryset"] = groups.distinct().order_by("name")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        field = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name == "corporations":
+            field.queryset = models.CorporationAudit.objects.select_related("corporation").order_by(
+                "corporation__corporation_name")
+            field.label_from_instance = lambda audit: audit.corporation.corporation_name
+            field.help_text = _("Choose the audited corporations this group can see on this dashboard.")
+        return field
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("corporations__corporation")
+
+    @admin.display(description=_("Corporations"))
+    def scope(self, obj):
+        if obj.all_corporations:
+            return _("All audited corporations")
+        return ", ".join(sorted(a.corporation.corporation_name for a in obj.corporations.all())) or _("None")
 
 
 # @admin.register(models.MapSystem)

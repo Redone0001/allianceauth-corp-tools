@@ -23,6 +23,7 @@ from ...task_helpers.char_tasks import (
     update_character_wallet,
 )
 from ..utils import (
+    ReadTimeoutBackoffTask,
     enqueue_next_task,
     esi_error_retry,
     no_fail_chain,
@@ -73,7 +74,7 @@ def update_char_transactions(self, character_id, force_refresh=False, chain=[]):
 
 @shared_task(
     bind=True,
-    base=QueueOnce,
+    base=ReadTimeoutBackoffTask,
     once={"graceful": True, "keys": ["character_id"]},
     name="corptools.tasks.update_char_orders"
 )
@@ -85,7 +86,7 @@ def update_char_orders(self, character_id, force_refresh=False, chain=[]):
 
 @shared_task(
     bind=True,
-    base=QueueOnce,
+    base=ReadTimeoutBackoffTask,
     once={"graceful": True, "keys": ["character_id"]},
     name="corptools.tasks.update_char_order_history"
 )

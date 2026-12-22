@@ -144,7 +144,9 @@
                             <th scope="col" class="resource">{% translate "Resource" %}</th>
                             <th scope="col" class="text-end projection" aria-label="{% translate 'Projected production' %}"><span data-duration-label>{{ projection_days }} {% translate "days" %}</span></th>
                             <th scope="col" class="text-end">{% translate "Rates" %}</th>
-                            <th scope="col" class="px-2 silo">{% translate "Silo stock / capacity" %} <span class="text-muted fw-normal">(UTC)</span></th>
+                            <th scope="col" class="px-2 silo" title="{% translate 'Sort by combined secured and unsecured capacity' %}">
+                                {% translate "Silo stock / capacity" %} <span class="text-muted fw-normal">(UTC)</span>
+                            </th>
                             <th scope="col" class="text-end">{% translate "Power" %}</th>
                             <th scope="col" class="text-end">{% translate "Workforce" %}</th>
                             <th scope="col" class="owner ps-3">{% translate "Corporation" %}</th>
@@ -175,7 +177,7 @@
                                         <div>{{ hook.daily|floatformat:"-2g" }} {% translate "/ day" %}</div>
                                     {% else %}—{% endif %}
                                 </td>
-                                <td class="px-2">
+                                <td class="px-2" data-order="{{ hook.silo_capacity|default_if_none:''|unlocalize }}">
                                     {% if hook.reagent %}
                                         {% include "corptools/dashboards/skyhook_silo.html" %}
                                     {% else %}—{% endif %}
@@ -267,11 +269,20 @@
                 }
             }
 
+            // Keep non-producing planets and unknown capacities last in either direction.
+            function compareCapacity(a, b, direction) {
+                if (a === '' || b === '') return Number(a === '') - Number(b === '');
+                return direction * (Number(a) - Number(b));
+            }
+            const ordering = $.fn.dataTable.ext.type.order;
+            ordering['silo-capacity-asc'] = (a, b) => compareCapacity(a, b, 1);
+            ordering['silo-capacity-desc'] = (a, b) => compareCapacity(a, b, -1);
+
             const table = $('#skyhooks').DataTable({
                 pageLength: 25,
                 autoWidth: false,
                 order: [[2, 'desc'], [0, 'asc']],
-                columnDefs: [{targets: 'silo', orderable: false}, {targets: ['system', 'region'], visible: false}],
+                columnDefs: [{targets: 'silo', type: 'silo-capacity'}, {targets: ['system', 'region'], visible: false}],
                 dom: '<"d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"lf>' +
                      '<"table-responsive"t><"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"ip>',
                 drawCallback() { updateTotals(this.api()); }

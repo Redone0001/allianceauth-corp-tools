@@ -35,6 +35,7 @@ from corptools.constants.types import (
 from corptools.constants.wallet import PVE_GLANCE_STATS
 
 from .. import app_settings, models
+from ..models.dashboard_access import has_corp_manager_permission
 
 
 class Paginator(LimitOffsetPagination):
@@ -81,16 +82,6 @@ def audit_account_mains(user, *, groups_only=False):
         pending_group_applicant=pending,
         led_group_member=membership,
     ).filter(access, pk=F("character_ownership__user__profile__main_character_id"))
-
-
-def has_corp_manager_permission(user):
-    return any(user.has_perm(permission) for permission in (
-        "corptools.global_corp_manager",
-        "corptools.state_corp_manager",
-        "corptools.alliance_corp_manager",
-        "corptools.own_corp_manager",
-        "corptools.show_if_director",
-    ))
 
 
 def can_view_industry(user):

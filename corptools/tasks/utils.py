@@ -2,9 +2,9 @@
 import functools
 import inspect
 import math
+from contextlib import suppress
 from functools import wraps
 from random import random
-from time import time
 from typing import Any, Callable
 
 # Third Party
@@ -14,6 +14,7 @@ from celery.exceptions import Retry
 from celery.result import EagerResult
 from celery_once import AlreadyQueued
 from eve_sde.tasks import check_for_sde_updates
+from httpx2 import ReadTimeout
 from httpx2 import RequestError as httpx2_RequestError
 
 # Django
@@ -24,6 +25,7 @@ from django.utils import timezone
 
 # Alliance Auth
 from allianceauth.services.hooks import get_extension_logger
+from allianceauth.services.tasks import QueueOnce
 from esi.exceptions import (
     ESIBucketLimitException,
     ESIErrorLimitException,
@@ -95,6 +97,29 @@ def get_error_count_flag():
     return error_flag_active()
 
 
+class ReadTimeoutBackoffTask(QueueOnce):
+    """For tasks that each call a single ESI endpoint."""
+
+    @property
+    def timeout_key(self):
+        return f"corptools:read_timeouts:{self.name}"
+
+    def read_timeout_delay(self):
+        # Count timeouts in a one-minute window without extending it on each hit.
+        if not cache.add(self.timeout_key, 1, timeout=60):
+            with suppress(ValueError):  # The window expired before incr.
+                cache.incr(self.timeout_key)
+        # Spread retries across a minute after 5, 10, then 20 minutes.
+        return 300 * 2 ** min(self.request.retries, 2) + random() * 60
+
+    def apply_async(self, args=None, kwargs=None, **options):
+        # After a burst, stagger new requests before they reach a worker.
+        # Leave explicit ETAs and retries (including ESI resets) alone.
+        if not options.get("retries") and not options.get("eta") and cache.get(self.timeout_key, 0) >= 3:
+            options["countdown"] = max(options.get("countdown") or 0, 60 + random() * 60)
+        return super().apply_async(args, kwargs, **options)
+
+
 def esi_error_retry(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
@@ -130,8 +155,13 @@ def esi_error_retry(func):
                     set_error_flag(60)
                     args[0].retry(countdown=61)
             elif isinstance(e, (RequestError, httpx2_RequestError)):  # Generic Request Errors
-                logger.warning(f"Uncaught RequestError, Retrying... {e}")
-                args[0].retry(countdown=300)
+                delay = 300
+                # aiopenapi3 wraps transport errors while waiting for headers.
+                cause = e.__cause__ if isinstance(e, RequestError) and e.__cause__ else e
+                if isinstance(cause, ReadTimeout) and isinstance(args[0], ReadTimeoutBackoffTask):
+                    delay = args[0].read_timeout_delay()
+                logger.warning("%s hit %s, retrying in %.1fs", func.__name__, type(cause).__name__, delay)
+                args[0].retry(countdown=delay)
             elif isinstance(e, (OSError)):  # Bravado
                 logger.warning(f"Hit ESI error! Skipping task! {e}")
             elif isinstance(e, (IntegrityError)):
@@ -231,7 +261,12 @@ def rate_limited_task(rate: str, keys: list | None = None):
                 rate_limiter.check_bucket(bucket)
             except TaskBucketLimitException as ex:
                 delay = _rate_limit_backoff(task, bucket, ex.reset)
-                task.request.retries = task.request.retries - 1
+                # Preserve finite retry budgets where possible. Celery increments
+                # on publish, and QueueOnce rejects retries=0 as a duplicate
+                # while the original task still holds the lock.
+                locked = isinstance(task, QueueOnce) and not task.unlock_before_run()
+                if task.max_retries is not None and (task.request.retries > 0 or not locked):
+                    task.request.retries -= 1
                 return task.retry(countdown=delay)
             else:
                 return func(*args, **kwargs)

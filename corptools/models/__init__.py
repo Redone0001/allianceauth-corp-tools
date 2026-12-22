@@ -15,3 +15,4 @@ from .structures import *
 from .wallets import *
 from .character_groups import *
 from .tracking import CharacterTrackingInitialLocation, CharacterTrackingObservation
+from .dashboard_access import CorporationDashboard, DashboardAccess

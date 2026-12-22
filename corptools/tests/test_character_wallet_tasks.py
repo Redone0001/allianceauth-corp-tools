@@ -1,7 +1,14 @@
 # Standard Library
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+
+# Third Party
+from aiopenapi3.errors import RequestError
+from celery import Task
+from celery.exceptions import Retry
+from httpx2 import ReadTimeout
 
 # Django
+from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
@@ -17,6 +24,7 @@ from corptools.tasks.character.wallet import (
     update_char_wallet,
     update_char_wallet_bounty_text,
 )
+from corptools.tasks.utils import enqueue_next_task
 
 from . import CorptoolsTestCase
 
@@ -65,6 +73,64 @@ class TestCharacterWalletSimpleTasks(TestCase):
         result = update_char_contract_items(1, 42)
         mock_helper.assert_called_once_with(1, 42, force_refresh=False)
         self.assertEqual(result, "items done")
+
+
+class TestMarketOrderTimeouts(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    @patch("corptools.tasks.utils.enqueue_next_task")
+    @patch("corptools.tasks.utils.random", return_value=0.5)
+    def test_order_read_timeouts_back_off_without_advancing_the_chain(self, mock_random, enqueue):
+        # aiopenapi3 wraps httpx2's read timeout during the initial response.
+        wrapped = RequestError(None, None, None, None)
+        wrapped.__cause__ = ReadTimeout("timed out")
+        for task, helper, error in (
+            (update_char_orders, "update_character_orders", wrapped),
+            (update_char_order_history, "update_character_order_history", ReadTimeout("timed out")),
+        ):
+            with patch(f"corptools.tasks.character.wallet.{helper}", side_effect=error), patch.object(
+                task, "retry", side_effect=Retry()
+            ) as retry:
+                for retries, delay in enumerate([330, 630, 1230]):
+                    with self.subTest(task=task.name, retries=retries):
+                        task.push_request(retries=retries)
+                        try:
+                            with self.assertRaises(Retry):
+                                task.run(123, chain=["next"])
+                        finally:
+                            task.pop_request()
+                        retry.assert_called_with(countdown=delay)
+        enqueue.assert_not_called()
+
+    @patch.object(Task, "apply_async")
+    @patch("corptools.tasks.utils.random", return_value=0.5)
+    def test_burst_staggers_only_new_calls_to_the_slow_endpoint(self, mock_random, publish):
+        update_char_orders.read_timeout_delay()
+        update_char_orders.read_timeout_delay()
+        enqueue_next_task([update_char_orders.si(101)])
+        self.assertEqual(publish.call_args.kwargs["countdown"], 1)
+
+        update_char_orders.read_timeout_delay()
+        enqueue_next_task([update_char_orders.si(102)])
+        self.assertEqual(publish.call_args.kwargs["countdown"], 90)
+        enqueue_next_task([update_char_order_history.si(102)])
+        self.assertEqual(publish.call_args.kwargs["countdown"], 1)
+        update_char_orders.apply_async(args=[103], retries=1, countdown=31)
+        self.assertEqual(publish.call_args.kwargs["countdown"], 31)
+        update_char_orders.apply_async(args=[104], countdown=300)
+        self.assertEqual(publish.call_args.kwargs["countdown"], 300)
+        cache.delete(update_char_orders.timeout_key)
+        enqueue_next_task([update_char_orders.si(105)])
+        self.assertEqual(publish.call_args.kwargs["countdown"], 1)
+
+    @patch("corptools.tasks.character.wallet.update_character_orders",
+           side_effect=RequestError(None, None, None, None))
+    def test_other_request_errors_keep_existing_delay(self, helper):
+        with patch.object(update_char_orders, "retry", side_effect=Retry()) as retry:
+            with self.assertRaises(Retry):
+                update_char_orders.run(123)
+        retry.assert_called_once_with(countdown=300)
 
 
 class TestUpdateCharWallet(CorptoolsTestCase):

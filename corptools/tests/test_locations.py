@@ -1,5 +1,9 @@
 # Standard Library
-from unittest.mock import patch
+from unittest.mock import ANY, patch
+
+# Third Party
+from celery import Task
+from celery.exceptions import Retry
 
 # Django
 from django.core.cache import cache
@@ -17,6 +21,7 @@ from corptools.models import (
     EveName,
 )
 from corptools.task_helpers.update_tasks import LocationUnresolvable
+from corptools.tasks import locations
 from corptools.tasks.locations import (
     get_location_cooloff,
     set_location_cooloff,
@@ -70,6 +75,66 @@ class UpdateCitadelNamesTests(TestCase):
             for c in mock_update_location.apply_async.call_args_list
         }
         self.assertEqual(queued_ids, {1000000000001})
+
+
+class LocationSchedulingTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    @patch.object(Task, "apply_async")
+    def test_first_rate_limit_retry_gets_past_queue_once(self, publish):
+        # Exercise QueueOnce, mocking only the actual broker publish.
+        args = [60003760]
+        kwargs = {"force_citadel": False}
+        update_location.apply_async(args=args, kwargs=kwargs)
+        publish.assert_called_once()
+        publish.reset_mock()
+        cache.set(f"task:bucket:{update_location.name}", True, timeout=6)
+        update_location.push_request(
+            id="location-test", args=args, kwargs=kwargs, retries=0, called_directly=False,
+        )
+        try:
+            with self.assertRaises(Retry):
+                update_location.run(*args, **kwargs)
+        finally:
+            update_location.pop_request()
+        publish.assert_called_once()
+        self.assertEqual(publish.call_args.kwargs["retries"], 1)
+
+    @patch.object(Task, "apply_async")
+    def test_overlapping_sweeps_share_slots_and_duplicates_take_none(self, publish):
+        with patch.object(locations, "time", return_value=1000):
+            locations.queue_location_updates([60003760, 60003761], force_citadel=False, priority=8)
+            locations.queue_location_updates([60003761, 60003762], force_citadel=False, priority=8)
+        with patch.object(locations, "time", return_value=1004):
+            locations.queue_location_updates([1000000000000], force_citadel=True, priority=7)
+        self.assertEqual(
+            [call.kwargs["countdown"] for call in publish.call_args_list], [0, 6, 12, 14])
+        self.assertEqual(publish.call_args.kwargs["priority"], 7)
+
+    @patch("corptools.tasks.locations.update_location.apply_async")
+    def test_large_sweep_defers_the_remainder_in_one_batch(self, publish):
+        ids = list(range(60000001, 60000054))
+        with patch.object(locations, "time", return_value=1000), patch.object(
+            locations.queue_location_updates, "apply_async"
+        ) as later:
+            locations.queue_location_updates(ids, force_citadel=False, priority=8)
+        self.assertEqual(
+            [call.kwargs["countdown"] for call in publish.call_args_list], list(range(0, 300, 6)))
+        later.assert_called_once_with(args=[ids[50:], False, 8, ANY], countdown=300, priority=8)
+        with patch.object(locations, "time", return_value=1300):
+            locations.queue_location_updates(*later.call_args.kwargs["args"])
+        self.assertEqual([call.kwargs["args"][0] for call in publish.call_args_list], ids)
+
+    @patch("corptools.tasks.locations.update_location.apply_async")
+    def test_waiting_batch_skips_resolved_and_cooled_off_ids(self, publish):
+        requested_at = timezone.now().isoformat()
+        EveLocation.objects.create(location_id=60003760, location_name="Jita")
+        set_location_cooloff(60003761)
+        locations.queue_location_updates([60003760, 60003761, 60003762], False, 8, requested_at)
+        publish.assert_called_once_with(
+            args=[60003762], kwargs={"force_citadel": False}, priority=8, countdown=0,
+        )
 
 
 class UpdateLocationUnresolvableTests(TestCase):

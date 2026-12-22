@@ -188,9 +188,22 @@ class TestSkyhookDashboard(SkyhookPlanetTestCase):
         self.assertContains(response, 'data-projected>72,000')
         self.assertContains(response, '>72,000</td>')
         self.assertContains(response, "Silo stock / capacity")
+        self.assertContains(response, 'data-order="30000"')
         self.assertContains(response, "/ 20,000")
         self.assertContains(response, "/ 10,000")
         self.assertContains(response, "Not checked")
+
+    def test_silo_sort_uses_combined_capacity_independent_of_stock(self):
+        self.user1.user_permissions.add(self.own_corp_manager)
+        self.planet(11, reagent_type=self.gas, reagent_amount_per_cycle=100, reagent_cycle_period=3600,
+                    reagent_secured_capacity=1000000, reagent_unsecured_capacity=234567)
+        self.planet(12, reagent_type=self.ice, reagent_amount_per_cycle=300, reagent_cycle_period=3600,
+                    reagent_secured_capacity=10000)
+        self.planet(13, power=340)
+        self.listing({1001: 11, 1002: 12, 1003: 13})
+        response = self.client.get(self.url)
+        self.assertContains(response, 'class="px-2" data-order="1234567"', count=1)
+        self.assertContains(response, 'class="px-2" data-order=""', count=2)
 
     def test_missing_planets_and_invalid_cycles_are_visible_but_excluded(self):
         self.user1.user_permissions.add(self.own_corp_manager)

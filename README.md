@@ -106,10 +106,36 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 ## Usage
 
+### Fuel and Skyhook dashboard access
+
+To share a dashboard without giving a group broader Corporation Audit access, run
+`python manage.py migrate` after upgrading. Then configure one rule per group and dashboard.
+
+1. In Auth admin, grant the Auth group `corptools.view_fuel_dashboard`,
+   `corptools.view_skyhook_dashboard`, or both. Save the group.
+2. Go to **Corp Tools → Dashboard access rules → Add dashboard access rule**.
+   Choose the group and the matching dashboard.
+3. Choose one or more audited corporations, or check **All audited corporations**
+   to include current and future audits. Save the rule.
+
+For example, give Logistics both permissions and save two rules. Select three
+structure owners for Fuel and just the skyhook owner for Skyhooks. Members see
+combined totals for the corporations they can access on each page. Skyhook
+access also includes **Check silo** for those corporations.
+
+Members without general Corporation Audit access get direct links in the Auth
+sidebar. Other users can open these pages under **Corporation Audit → Dashboards**.
+The same group must hold the permission and the rule. A direct user permission
+alone grants no dashboard data. Removing group membership, the group's permission,
+or the rule removes that grant. Empty selections grant nothing.
+
+Grants from multiple groups combine with existing corporation manager, director
+and holding corporation structure access. Dashboard rules never extend access
+to other Corporation Audit pages or APIs.
+
 ### Skyhook Dashboard
 
 Open **Corporation Audit → Dashboards → Skyhooks** or `/audit/corp/dashboard/skyhooks`.
-The page uses the same corporation and holding corporation structure permissions as Fuel.
 Filter by corporation, region, system or resource, or search for a constellation, planet or skyhook ID.
 Totals include all matching rows across pages.
 
@@ -137,7 +163,7 @@ capacity or a usable production rate. These calculations use cached data only.
 
 The existing **Corporation Audit Update** schedule uses the **Sov Structures** token (Station Manager or
 Director). Keep this schedule enabled and restart the Celery workers when deploying the new task.
-No new periodic schedule, scopes or database migration are needed.
+No additional periodic schedule or ESI scopes are needed.
 
 - The sovereignty update checks the corporation's skyhook listing about once a day, including empty listings.
 - It queues a background detail request for each reagent skyhook without a successful check in the past
@@ -243,6 +269,20 @@ Currently this is:
 1. Got Audit Admin `https://your.url/audit/admin/`
 2. Click `Create or Update Periodic Tasks`
 3. you can edit the schedules to work more inline with your group as required in auth admin periodic tasks
+
+#### Understanding task retries
+
+- `update_location` shares a limit of 50 lookups per five minutes across workers.
+  CorpTools schedules one lookup every six seconds and queues larger batches in
+  five-minute windows. A `TaskBucketLimitException` means the local limiter
+  delayed a lookup before it reached ESI.
+- `update_char_orders` and `update_char_order_history` retry ESI read timeouts
+  after 5, 10 and 20 minutes, with up to 60 seconds of random delay each time.
+  If one endpoint times out three times in a minute, CorpTools staggers new
+  requests to that endpoint by 60–120 seconds for the rest of that minute.
+  The other endpoint keeps its own count.
+
+Restart Celery workers after upgrading. No additional periodic task is needed.
 
 ## Permissions
 

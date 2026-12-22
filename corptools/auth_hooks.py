@@ -8,6 +8,7 @@ from allianceauth.services.hooks import MenuItemHook, UrlHook
 from . import app_settings, models, urls
 from .api.helpers import can_view_industry
 from .managers import unlinked_character_records
+from .models.dashboard_access import CorporationDashboard, has_corp_audit_access
 from .models.tracking import VIEW_CHARACTER_TRACKING
 
 
@@ -56,21 +57,41 @@ class CorporationAudit(MenuItemHook):
                               navactive=['corptools:corp_react'])
 
     def render(self, request):
-        if any(
-            request.user.has_perm(perm)
-            for perm in [
-                "corptools.show_if_director",
-                "corptools.own_corp_manager",
-                "corptools.alliance_corp_manager",
-                "corptools.state_corp_manager",
-                "corptools.global_corp_manager",
-                "corptools.holding_corp_structures",
-                "corptools.holding_corp_assets",
-                "corptools.holding_corp_wallets",
-            ]
-        ):
-            return MenuItemHook.render(self, request)
-        return ''
+        return super().render(request) if has_corp_audit_access(request.user) else ""
+
+
+class DashboardLink(MenuItemHook):
+    """Direct sidebar links for members without the Corporation Audit menu."""
+
+    def render(self, request):
+        if has_corp_audit_access(request.user) or not self.dashboard.can_view(request.user):
+            return ""
+        return super().render(request)
+
+
+# Alliance Auth identifies each menu item by its hook class.
+class FuelDashboard(DashboardLink):
+    dashboard = CorporationDashboard.FUEL
+
+    def __init__(self):
+        super().__init__(_("Fuel Dashboard"), "fas fa-gas-pump fa-fw", "corptools:fuel_dashboard")
+
+
+class SkyhookDashboard(DashboardLink):
+    dashboard = CorporationDashboard.SKYHOOK
+
+    def __init__(self):
+        super().__init__(_("Skyhook Dashboard"), "fas fa-satellite fa-fw", "corptools:skyhook_dashboard")
+
+
+@hooks.register("menu_item_hook")
+def register_fuel_dashboard():
+    return FuelDashboard()
+
+
+@hooks.register("menu_item_hook")
+def register_skyhook_dashboard():
+    return SkyhookDashboard()
 
 
 class SovereigntyDashboard(MenuItemHook):

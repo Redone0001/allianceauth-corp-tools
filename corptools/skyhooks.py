@@ -12,7 +12,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from .models import CorporationAudit, CorptoolsConfiguration
+from .models import CorporationDashboard
 
 DEFAULT_PROJECTION_DAYS = 30
 SILO_MANUAL_INTERVAL = timedelta(hours=1)
@@ -39,11 +39,13 @@ def silo_context(resource, snapshot):
                     snapshot["secured"] is not None and snapshot["unsecured"] is not None)
     amount = resource.reagent_amount_per_cycle
     seconds = resource.reagent_cycle_period
+    secured = resource.reagent_secured_capacity
+    unsecured = resource.reagent_unsecured_capacity
     now = timezone.now()
     bays = []
     for key, label, capacity in (
-        ("secured", _("Secured"), resource.reagent_secured_capacity),
-        ("unsecured", _("Unsecured"), resource.reagent_unsecured_capacity),
+        ("secured", _("Secured"), secured),
+        ("unsecured", _("Unsecured"), unsecured),
     ):
         stock = snapshot[key] if reported else None
         bay = {"label": label, "capacity": capacity, "stock": stock}
@@ -59,6 +61,7 @@ def silo_context(resource, snapshot):
         bays.append(bay)
     return {
         "silo": snapshot,
+        "silo_capacity": secured + unsecured if secured is not None and unsecured is not None else None,
         "silo_stale": snapshot is not None and not silo_is_fresh(snapshot),
         "reported": reported,
         "bays": bays,
@@ -91,9 +94,7 @@ def _production(planet):
 
 
 def _visible_skyhooks(user):
-    audits = CorporationAudit.objects.visible_to(user)
-    if user.has_perm("corptools.holding_corp_structures"):
-        audits = audits | CorptoolsConfiguration.get_solo().holding_corp_qs()
+    audits = CorporationDashboard.SKYHOOK.corporations_for(user)
 
     # Scope the cache read itself. Never cache a user's access or the rendered page.
     owners = {

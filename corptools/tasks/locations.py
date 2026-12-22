@@ -1,5 +1,6 @@
 # Standard Library
 import datetime
+from time import time
 
 # Third Party
 from celery import shared_task
@@ -31,7 +32,9 @@ from ..task_helpers.update_tasks import (
     resolve_location,
     untried_characters,
 )
+from .rate_limiting import limit_to_rate
 from .utils import (
+    _was_rejected,
     esi_error_retry,
     get_error_count_flag,
     no_fail_chain,
@@ -41,6 +44,11 @@ from .utils import (
 logger = get_extension_logger(__name__)
 
 # Bulk Updates
+
+LOCATION_RATE = "50/5m"
+LOCATION_INTERVAL = limit_to_rate(LOCATION_RATE)
+LOCATION_NEXT_SLOT = "corptools:locations:next_slot"
+LOCATION_QUEUE_WINDOW = 300
 
 
 # Whole-location cooloff: distinct from the per-(location, character)
@@ -67,6 +75,50 @@ def set_location_cooloff(location_id):
     )
 
 
+@shared_task(name="corptools.tasks.queue_location_updates")
+def queue_location_updates(location_ids, force_citadel, priority, requested_at=None):
+    """Space lookups across concurrent character, corporation and citadel sweeps."""
+    if requested_at is None:
+        requested_at = timezone.now().isoformat()
+    else:
+        # A previous sweep can finish and release its QueueOnce lock while
+        # this batch is waiting. Don't repeat its ESI work in the next window.
+        completed = set(EveLocation.objects.filter(
+            location_id__in=location_ids, last_update__gte=requested_at,
+        ).values_list("location_id", flat=True))
+        location_ids = [loc for loc in location_ids if loc not in completed]
+
+    queued = 0
+    for index, location_id in enumerate(location_ids):
+        if not force_citadel and get_location_cooloff(location_id):
+            continue
+        # Only advance the shared schedule if QueueOnce accepted this lookup.
+        with cache.lock(f"{LOCATION_NEXT_SLOT}:lock", timeout=15):
+            now = time()
+            delay = max(0, cache.get(LOCATION_NEXT_SLOT, 0) - now)
+            if delay >= LOCATION_QUEUE_WINDOW:
+                # Keep long countdowns out of worker memory. One message holds
+                # the remaining IDs until the next window opens.
+                break
+            result = update_location.apply_async(
+                args=[location_id], kwargs={"force_citadel": force_citadel},
+                priority=priority, countdown=delay,
+            )
+            if _was_rejected(result):
+                continue
+            cache.set(LOCATION_NEXT_SLOT, now + delay + LOCATION_INTERVAL,
+                      timeout=LOCATION_QUEUE_WINDOW + LOCATION_INTERVAL)
+            queued += 1
+    else:
+        return queued
+
+    queue_location_updates.apply_async(
+        args=[location_ids[index:], force_citadel, priority, requested_at],
+        countdown=LOCATION_QUEUE_WINDOW, priority=priority,
+    )
+    return queued + len(location_ids) - index
+
+
 @shared_task(
     bind=True,
     base=QueueOnce,
@@ -77,13 +129,8 @@ def set_location_cooloff(location_id):
 @esi_error_retry
 def update_citadel_names(self):
     citadels = EveLocation.objects.filter(
-        location_id__gte=64000000, managed=False)
-    for c in citadels:
-        update_location.apply_async(
-            args=[c.location_id],
-            kwargs={"force_citadel": True},
-            priority=7
-        )
+        location_id__gte=64000000, managed=False).values_list("location_id", flat=True)
+    queue_location_updates(list(citadels), force_citadel=True, priority=7)
 
 
 def get_character_lists(location_id):
@@ -168,7 +215,7 @@ def update_missing_locations(location_id):
     max_retries=None,
     name="corptools.tasks.update_location"
 )
-@rate_limited_task("50/5m")
+@rate_limited_task(LOCATION_RATE)
 @esi_error_retry
 def update_location(self, location_id, character_ids=None, force_citadel=False):
 
@@ -400,16 +447,6 @@ def update_all_locations(
 
     logger.info(f"CT LOCATIONS: {len(all_locations)} Locations to find")
 
-    count = 0
-    for location in all_locations:
-        if not get_location_cooloff(location):
-            update_location.apply_async(
-                args=[location],
-                kwargs={
-                    "force_citadel": force_citadels
-                },
-                priority=8
-            )
-            count += 1
+    count = queue_location_updates(list(all_locations), force_citadel=force_citadels, priority=8)
 
     return f"CT LOCATIONS: {character_filter} Sent {count} location_update tasks"

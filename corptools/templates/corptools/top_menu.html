@@ -1,7 +1,11 @@
-{% load i18n %}
+{% load corp_access i18n %}
+{% if perms.corptools.view_characteraudit %}
 <li class="nav-item">
     <a class="nav-link" href="{% url 'corptools:react' %}">{% translate "Character Audit" %}</a>
 </li>
+{% endif %}
+{% if user|has_corp_audit_access %}
 <li class="nav-item">
     <a class="nav-link" href="{% url 'corptools:corp_react' %}">{% translate "Corporate Audit" %}</a>
 </li>
+{% endif %}

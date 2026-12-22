@@ -98,8 +98,14 @@ class Structure(models.Model):
         if user.has_perm("corptools.holding_corp_structures"):
             corps_holding = CorptoolsConfiguration.get_solo().holding_corp_qs()
             corps_vis = corps_vis | corps_holding
+        return cls.for_corporations(corps_vis)
+
+    @classmethod
+    def for_corporations(cls, audits):
         update_time_filter = timezone.now() - datetime.timedelta(days=7)
-        return cls.objects.filter(corporation__in=corps_vis, corporation__update_timestamps__structures__gte=update_time_filter.isoformat())
+        return cls.objects.filter(
+            corporation__in=audits, corporation__update_timestamps__structures__gte=update_time_filter.isoformat(),
+        )
 
 
 class Poco(models.Model):

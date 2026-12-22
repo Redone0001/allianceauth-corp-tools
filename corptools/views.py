@@ -14,7 +14,7 @@ from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.cache import cache
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
+from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.template import TemplateDoesNotExist
@@ -42,13 +42,13 @@ from .api.corporation import dashboards
 from .api.helpers import (
     can_view_industry,
     format_hours_as_duration,
-    has_corp_manager_permission,
 )
 from .forms import UploadForm
 from .models import (
     CharacterAudit,
     CorpAsset,
     CorporationAudit,
+    CorporationDashboard,
     CorptoolsConfiguration,
     EveLocation,
     EveName,
@@ -56,6 +56,7 @@ from .models import (
     SkillList,
     Structure,
 )
+from .models.dashboard_access import has_corp_audit_access
 from .skyhooks import (
     silo_cache_key,
     silo_context,
@@ -65,7 +66,6 @@ from .skyhooks import (
 )
 from .tasks import (
     ETAG_CLEAR_GROUPS,
-    check_account,
     clear_etags_for_operation,
     update_all_characters,
     update_all_corps,
@@ -505,6 +505,8 @@ def react_menu_v4(request):
 @login_required
 @log_audit_page
 def react_corp_beta(request):
+    if not has_corp_audit_access(request.user):
+        raise PermissionDenied
     return render(request, 'corptools/base_bs5.html', context={"version": __version__, "app_name": "corptools/bs5", "page_title": "Audit"})
 
 
@@ -589,7 +591,7 @@ class CharacterUpdateDashData(DataTablesView):
     @property
     def columns(self):
         cols = list(self._FIXED_COLUMNS)
-        for key, _ in _get_char_update_ts_columns():
+        for key, _label in _get_char_update_ts_columns():
             ts_tmpl = (
                 '{{% if row.update_timestamps.{key} %}}'
                 '<span class="ts-cell" data-ts="{{{{ row.update_timestamps.{key} }}}}"></span>'
@@ -622,13 +624,10 @@ def character_update_dashboard(request):
 
 
 @login_required
+@require_safe
+@never_cache
 def fuel_levels(request):
-    if not (request.user.has_perm('corptools.own_corp_manager')
-            or request.user.has_perm('corptools.alliance_corp_manager')
-            or request.user.has_perm('corptools.state_corp_manager')
-            or request.user.has_perm('corptools.global_corp_manager')
-            or request.user.has_perm('corptools.show_if_director')
-            or request.user.has_perm('corptools.holding_corp_structures')):
+    if not CorporationDashboard.FUEL.can_view(request.user):
         raise PermissionDenied("No perms to view")
 
     # hourly fuel reqs [ cit, eng, ref, flex ]
@@ -663,8 +662,8 @@ def fuel_levels(request):
 
     flex_fuel_types = [81143]
 
-    all_structures = Structure.get_visible(
-        request.user
+    all_structures = Structure.for_corporations(
+        CorporationDashboard.FUEL.corporations_for(request.user)
     ).select_related(
         'corporation', 'corporation__corporation', 'system_name', 'type_name',
         'system_name__constellation', 'system_name__constellation__region'
@@ -773,7 +772,7 @@ def fuel_levels(request):
 
 
 def _check_skyhook_access(user):
-    if not (has_corp_manager_permission(user) or user.has_perm("corptools.holding_corp_structures")):
+    if not CorporationDashboard.SKYHOOK.can_view(user):
         raise PermissionDenied("No perms to view")
 
 
