@@ -1,28 +1,31 @@
-from django.core.management.base import BaseCommand
+from eve_sde.models import ItemCategory
+
+from django.core.management.base import BaseCommand, CommandError
 
 from corptools.tasks import update_category
 
 
 class Command(BaseCommand):
-    help = 'Update or Populate EVE Item Categories'
+    help = "Refresh legacy CorpTools item categories from the local EVE SDE."
 
     def add_arguments(self, parser):
-        parser.add_argument('category_ids', nargs='+', type=int)
-        parser.add_argument('--inline', action='store_true',
-                            help='Run update in this Console not via Celery')
+        parser.add_argument("category_ids", nargs="+", type=int)
+        parser.add_argument("--inline", action="store_true",
+                            help="Run in this console instead of queuing Celery tasks.")
 
     def handle(self, *args, **options):
-        self.stdout.write(f"{options}")
+        category_ids = list(dict.fromkeys(options["category_ids"]))
+        available = ItemCategory.objects.filter(pk__in=category_ids).values_list("pk", flat=True)
+        missing = set(category_ids).difference(available)
+        if missing:
+            raise CommandError(
+                f"Categories missing from the local SDE: {', '.join(map(str, sorted(missing)))}. "
+                "Check the IDs and run esde_load_sde if needed."
+            )
 
-        if len(options["category_ids"]) == 0:
-            return self.stdout.write("No Categories!")
-
-        for c in options["category_ids"]:
-
-            if options['inline']:
-                self.stdout.write(
-                    "Running Tasks inline this may take some time!")
-                update_category(c)
+        for category_id in category_ids:
+            if options["inline"]:
+                self.stdout.write(update_category(category_id))
             else:
-                self.stdout.write("Sending Tasks to celery for processing!")
-                update_category.delay(c)
+                update_category.delay(category_id)
+                self.stdout.write(f"Queued category {category_id}.")

@@ -2,6 +2,7 @@
 import datetime
 import json
 import math
+from decimal import Decimal, InvalidOperation
 from random import random
 
 # Third Party
@@ -10,6 +11,7 @@ from celery import shared_task
 from eve_sde.models import ItemType
 
 # Django
+from django.db import transaction
 from django.utils import timezone
 
 # Alliance Auth
@@ -21,8 +23,9 @@ from esi.exceptions import ESIErrorLimitException
 from .. import app_settings
 from ..esi_errors import ERROR_FLAG_SECONDS, error_budget_low, set_error_flag
 from ..models import EveName, TypePrice
+from ..task_helpers.legacy_categories import import_category
 from ..task_helpers.update_tasks import set_error_count_flag
-from .utils import get_error_count_flag
+from .utils import chunks, get_error_count_flag
 
 logger = get_extension_logger(__name__)
 
@@ -103,28 +106,55 @@ def update_eve_name(self, id):
             name.save()
 
 
+@shared_task(name="corptools.tasks.update_category")
+def update_category(category_id):
+    return import_category(category_id)
+
+
 @shared_task(name="corptools.tasks.update_all_raw_minerals")
 def update_all_raw_minerals():
-    _types = ItemType.objects.filter(group__category_id=4)
-    return update_prices_for_types(list(_types.values_list("type_id", flat=True)))
+    types = ItemType.objects.filter(group__category_id=4).order_by("pk")
+    return update_prices_for_types(list(types.values_list("pk", flat=True)))
+
+
+def _jita_buy_prices(type_ids):
+    prices = {}
+    ids_to_fetch = list(dict.fromkeys(map(int, type_ids)))
+    for batch in chunks(ids_to_fetch, 100):
+        ids = ",".join(map(str, batch))
+        url = f"https://market.fuzzwork.co.uk/aggregates/?station=60003760&types={ids}"
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError("Expected a mapping of type IDs to prices.")
+        for type_id in batch:
+            key = str(type_id)
+            if key not in data:
+                continue
+            try:
+                price = Decimal(str(data[key]["buy"]["weightedAverage"]))
+            except (KeyError, TypeError, InvalidOperation) as exc:
+                raise ValueError(f"Invalid buy price for type {key}.") from exc
+            if not price.is_finite() or price < 0:
+                raise ValueError(f"Invalid buy price for type {key}.")
+            prices[type_id] = price
+    return prices
 
 
 @shared_task(name="corptools.tasks.update_prices_for_types")
 def update_prices_for_types(type_ids: list):
     logger.info("Pulling values from Jita @`buy`-`weightedAverage`")
-    if not type_ids:
+    prices = _jita_buy_prices(type_ids)
+    if not prices:
         return json.dumps({})
-    _str = ",".join(str(i) for i in type_ids)
-    url = f"https://market.fuzzwork.co.uk/aggregates/?station=60003760&types={_str}"
-    response = requests.get(url, timeout=30)
-    response.raise_for_status()
-    price_data = response.json()
     price_cache = {}
-    for key, item in price_data.items():
-        obj, _ = ItemType.objects.get_or_create_from_esi(key)
-        TypePrice.objects.update_or_create(
-            item=obj,
-            defaults={"price": float(item['buy']["weightedAverage"])}
-        )
-        price_cache[obj.name] = float(item['buy']["weightedAverage"])
+    # Finish all HTTP requests before locking the SDE rows. TypePrice.item
+    # isn't unique, so serialize concurrent refreshes of the same type.
+    with transaction.atomic():
+        items = ItemType.objects.select_for_update().in_bulk(prices)
+        for type_id, item in items.items():
+            price = prices[type_id]
+            TypePrice.objects.update_or_create(item=item, defaults={"price": price})
+            price_cache[item.name] = float(price)
     return json.dumps(price_cache, indent=2)

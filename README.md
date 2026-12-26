@@ -76,6 +76,8 @@ Please consider helping with [Translations](https://app.transifex.com/alliance-a
 
 Use Python 3.12–3.14 for the integration test. Pin `allianceauth==6.0.0a2` explicitly in a separate environment. Auth 6.0.0a2 requires Django 6.1 and `django-celery-beat-next==2.10`. The latter provides the same Django app as the older `django-celery-beat`. Install only the distribution required by the selected Auth version. The current SDE releases require Python below 3.15.
 
+For Auth 6, use `django-eveonline-sde==2.0.0` with `django-modeltranslation>=0.20.6,<0.21` as tested here. SDE 0.2.0 pins an older modeltranslation version that fails when saving existing translated models on Django 6.1.
+
 1. Back up the database and rehearse on a copy. Apply outstanding migrations on Auth 5 first. Auth 5.7.1 provides `python manage.py aa_v6_db_integrity_checks` for preflight checks.
 2. Check that every installed app supports Auth 6. In particular, the optional `allianceauth-securegroups==0.10.2` still references removed `eveonline` migrations and blocks migration when enabled.
 3. Install this build and run `python manage.py migrate` for all apps. Auth migrates the EVE primary keys and updates existing relations, including CorpTools audits, character groups and filters. No manual ID conversion is needed. This build updates migration dependencies without adding schema changes beyond CorpTools migration `0151`.
@@ -118,6 +120,13 @@ For local regression tests with Redis available, use `tox -e py-aa56,py-aa57,py-
 2. Add characters and corp tokens as required.
 
 ## Usage
+
+### Legacy item and price imports
+
+These commands read the local EVE SDE. Load it first with `python manage.py esde_load_sde`.
+
+- `python manage.py ct_import_cat 4 6 --inline` refreshes the legacy CorpTools categories, groups, item types and dogma attributes for materials and ships. Supply any category IDs you need. Omit `--inline` to queue one Celery task per category.
+- `python manage.py ct_import_update_prices` updates category 4 prices from Fuzzwork using the weighted average buy price at Jita 4-4. It reads item IDs directly from the SDE and runs independently of `ct_import_cat`.
 
 ### Fuel and Skyhook dashboard access
 
