@@ -742,6 +742,8 @@ class IndustryCounts(Schema):
 class IndustryGroup(IndustryCounts):
     key: Union[int, str]
     name: str
+    estimated_jobs: int = 0
+    owner_tax: Optional[str] = None
 
 
 class IndustryBreakdowns(Schema):
@@ -762,6 +764,25 @@ class IndustryPeriod(Schema):
     delivered: int
 
 
+class IndustryEstimate(Schema):
+    installation: str
+    owner_tax: str
+    ccp_fees: str
+
+
+class IndustryPlannerFees(Schema):
+    estimated_jobs: int
+    estimate: Optional[IndustryEstimate]
+    alpha_tax_rate: float
+    unavailable: Dict[str, int]
+
+
+class IndustryFees(Schema):
+    recorded_jobs: int
+    recorded_cost: Optional[str]
+    planner: Optional[IndustryPlannerFees]
+
+
 class IndustryJob(Schema):
     job_id: int
     activity_id: int
@@ -780,6 +801,9 @@ class IndustryJob(Schema):
     end_date: datetime
     completed_date: Optional[datetime]
     names: Dict[str, str]
+    recorded_cost: Optional[str] = None
+    estimate: Optional[IndustryEstimate] = None
+    estimate_unavailable: Optional[str] = None
 
 
 class IndustryDashboard(Schema):
@@ -788,6 +812,8 @@ class IndustryDashboard(Schema):
     characters: Optional[IndustryCoverage]
     corporations: Optional[IndustryCoverage]
     totals: IndustryCounts
+    fees: IndustryFees
+    monthly: bool
     trend: List[IndustryPeriod]
     breakdowns: IndustryBreakdowns
     group_counts: Dict[str, int]

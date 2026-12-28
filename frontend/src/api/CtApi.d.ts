@@ -3753,6 +3753,8 @@ export interface components {
        * @default 30
        */
       days: number;
+      /** Installed Since */
+      installed_since?: string | null;
       /**
        * Page
        * @default 1
@@ -3781,6 +3783,8 @@ export interface components {
       blueprint_type_id?: number | null;
       /** Facility Id */
       facility_id?: number | null;
+      /** Facility Ids */
+      facility_ids?: number[];
       /** System Id */
       system_id?: number | null;
       /** Corporation Id */
@@ -3850,6 +3854,9 @@ export interface components {
       characters: components["schemas"]["IndustryCoverage"] | null;
       corporations: components["schemas"]["IndustryCoverage"] | null;
       totals: components["schemas"]["IndustryCounts"];
+      fees: components["schemas"]["IndustryFees"];
+      /** Monthly */
+      monthly: boolean;
       /** Trend */
       trend: components["schemas"]["IndustryPeriod"][];
       breakdowns: components["schemas"]["IndustryBreakdowns"];
@@ -3880,6 +3887,13 @@ export interface components {
       key: number | string;
       /** Name */
       name: string;
+      /**
+       * Estimated Jobs
+       * @default 0
+       */
+      estimated_jobs: number;
+      /** Owner Tax */
+      owner_tax?: string | null;
     };
     /** IndustryJob */
     IndustryJob: {
@@ -3925,6 +3939,11 @@ export interface components {
       names: {
         [key: string]: string;
       };
+      /** Recorded Cost */
+      recorded_cost?: string | null;
+      estimate?: components["schemas"]["IndustryEstimate"] | null;
+      /** Estimate Unavailable */
+      estimate_unavailable?: string | null;
     };
     /** IndustryPeriod */
     IndustryPeriod: {
@@ -3937,6 +3956,35 @@ export interface components {
       started: number;
       /** Delivered */
       delivered: number;
+    };
+    /** IndustryEstimate */
+    IndustryEstimate: {
+      /** Installation */
+      installation: string;
+      /** Owner Tax */
+      owner_tax: string;
+      /** Ccp Fees */
+      ccp_fees: string;
+    };
+    /** IndustryFees */
+    IndustryFees: {
+      /** Recorded Jobs */
+      recorded_jobs: number;
+      /** Recorded Cost */
+      recorded_cost: string | null;
+      planner: components["schemas"]["IndustryPlannerFees"] | null;
+    };
+    /** IndustryPlannerFees */
+    IndustryPlannerFees: {
+      /** Estimated Jobs */
+      estimated_jobs: number;
+      estimate: components["schemas"]["IndustryEstimate"] | null;
+      /** Alpha Tax Rate */
+      alpha_tax_rate: number;
+      /** Unavailable */
+      unavailable: {
+        [key: string]: number;
+      };
     };
   };
   responses: never;
@@ -7868,6 +7916,7 @@ export interface operations {
     parameters: {
       query?: {
         days?: number;
+        installed_since?: string | null;
         page?: number;
         group_by?: string;
         group_page?: number;
@@ -7876,6 +7925,7 @@ export interface operations {
         product_type_id?: number | null;
         blueprint_type_id?: number | null;
         facility_id?: number | null;
+        facility_ids?: number[];
         system_id?: number | null;
         corporation_id?: number | null;
         installer_id?: number | null;

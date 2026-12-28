@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { jsonResponse, stubFetch } from "../../api/fetchStub";
@@ -7,7 +7,7 @@ import type { Dashboard } from "../../api/industry";
 import { createQueryClient } from "../../queryClient";
 import IndustryDashboard from "./Industry";
 
-const counts = { jobs: 1, runs: 5, successful_runs: 0, reporting_jobs: 1 };
+const counts = { jobs: 1, runs: 5, successful_runs: 0, reporting_jobs: 1, estimated_jobs: 0 };
 const start = "2026-03-30T09:00:00Z";
 const end = "2026-03-31T12:45:00Z";
 const data: Dashboard = {
@@ -16,6 +16,8 @@ const data: Dashboard = {
   characters: { visible: 2, checked: 1, oldest: end, latest: end },
   corporations: null,
   totals: counts,
+  monthly: false,
+  fees: { recorded_jobs: 0, recorded_cost: null, planner: null },
   page: 1,
   page_size: 25,
   group_counts: {
@@ -118,6 +120,7 @@ describe("Industry Dashboard", () => {
     await user.click(screen.getByRole("button", { name: "Unknown system" }));
     await user.type(screen.getByRole("combobox", { name: "Filter jobs" }), "Pilot");
     await user.click(screen.getByRole("option", { name: /Test Pilot/ }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...data, monthly: true }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Period" }), "365");
     await waitFor(() =>
       expect(Object.fromEntries(lastUrl().searchParams)).toEqual({
@@ -128,9 +131,109 @@ describe("Industry Dashboard", () => {
         installer_id: "42",
       }),
     );
-    expect(screen.getByText("Monthly activity")).toBeVisible();
+    expect(await screen.findByText("Monthly activity")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Remove Installer/ }));
     expect(lastUrl().searchParams.has("installer_id")).toBe(false);
+  });
+
+  it("shows owner tax, the fee split and coverage for the active filters", async () => {
+    const estimate = { installation: "119", owner_tax: "19", ccp_fees: "100" };
+    const user = show({
+      ...data,
+      totals: { ...counts, jobs: 2 },
+      fees: {
+        recorded_cost: "9300000000000000.25",
+        recorded_jobs: 1,
+        planner: {
+          estimate,
+          estimated_jobs: 1,
+          alpha_tax_rate: 0,
+          unavailable: { "Unsupported activity": 1 },
+        },
+      },
+      breakdowns: {
+        ...data.breakdowns,
+        facility_id: [
+          { ...counts, key: 90001, name: "Factory", estimated_jobs: 1, owner_tax: "19" },
+        ],
+      },
+      jobs: [{ ...data.jobs[0], estimate, recorded_cost: "0.00" }],
+    });
+    const fees = within(await screen.findByRole("region", { name: "Installation costs" }));
+    expect(fees.getByText("19 ISK")).toBeVisible();
+    expect(fees.getByText("100 ISK")).toBeVisible();
+    expect(fees.getByText("119 ISK")).toBeVisible();
+    expect(fees.getByText("9,300,000,000,000,000.25 ISK")).toBeVisible();
+    await user.click(fees.getByText(/Current rates only/));
+    expect(fees.getByText(/Unsupported activity/)).toBeVisible();
+    await user.click(fees.getByRole("button", { name: "Owner tax by facility" }));
+    expect(screen.getByText(/Owner tax 19 ISK/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Invention.*12345/ }));
+    expect(screen.getByText("0 ISK")).toBeVisible();
+    expect(screen.getAllByText("19 ISK")).toHaveLength(2);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...data,
+        fees: {
+          recorded_cost: "42.00",
+          recorded_jobs: 1,
+          planner: null,
+        },
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: /Factory/ }));
+    expect(await screen.findByText("42 ISK")).toBeVisible();
+    expect(lastUrl().searchParams.get("facility_id")).toBe("90001");
+    expect(screen.queryByText("Estimated owner tax")).not.toBeInTheDocument();
+  });
+
+  it("uses installation dates for a custom period and clears them for rolling periods", async () => {
+    const user = show();
+    const period = await screen.findByRole("combobox", { name: "Period" });
+    await user.selectOptions(period, "since");
+    fireEvent.change(screen.getByLabelText("Installed since (UTC)"), {
+      target: { value: "2025-03-16" },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText(/Installed in this period/);
+    expect(lastUrl().searchParams.get("installed_since")).toBe("2025-03-16");
+    expect(lastUrl().searchParams.has("days")).toBe(false);
+    await user.selectOptions(period, "7");
+    await screen.findByText(/Includes earlier open jobs/);
+    expect(lastUrl().searchParams.has("installed_since")).toBe(false);
+    expect(lastUrl().searchParams.get("days")).toBe("7");
+  });
+
+  it("combines selected facilities in a single request and keeps the remaining filter on removal", async () => {
+    const user = show({
+      ...data,
+      fees: {
+        recorded_cost: null,
+        recorded_jobs: 0,
+        planner: { estimate: null, estimated_jobs: 0, alpha_tax_rate: 0, unavailable: {} },
+      },
+      group_counts: { ...data.group_counts, facility_id: 3 },
+      breakdowns: {
+        ...data.breakdowns,
+        facility_id: ["Factory", "Refinery", "Shipyard"].map((name, i) => ({
+          ...counts,
+          key: 90001 + i,
+          name,
+        })),
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Owner tax by facility" }));
+    await user.click(screen.getByRole("checkbox", { name: "Include Factory" }));
+    await user.click(screen.getByRole("checkbox", { name: "Include Shipyard" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Filter to selection (2)" }));
+    const remove = await screen.findByRole("button", { name: /Remove Facility.*Factory/ });
+    expect(lastUrl().searchParams.getAll("facility_ids")).toEqual(["90001", "90003"]);
+    expect(lastUrl().searchParams.has("facility_id")).toBe(false);
+    await user.click(remove);
+    await waitFor(() => expect(lastUrl().searchParams.get("facility_id")).toBe("90003"));
+    expect(lastUrl().searchParams.has("facility_ids")).toBe(false);
   });
 
   it("keeps the coverage explanation visible when there are no jobs", async () => {

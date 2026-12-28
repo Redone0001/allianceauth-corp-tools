@@ -14,7 +14,8 @@ import {
   loadIndustry,
 } from "../../api/industry";
 import JobTable from "./Industry/JobTable";
-import { utcTime } from "./Industry/format";
+import InstallationCosts from "./Industry/InstallationCosts";
+import { isk, utcTime } from "./Industry/format";
 import Trend from "./Industry/Trend";
 import styles from "./Industry/Industry.module.css";
 
@@ -156,6 +157,7 @@ function Breakdown({
   data,
   fields,
   select,
+  selectFacilities,
   dimension,
   page,
   onChange,
@@ -164,6 +166,7 @@ function Breakdown({
   data: Dashboard;
   fields: Record<Dimension, string>;
   select: SelectGroup;
+  selectFacilities: (groups: Group[]) => void;
   dimension: Dimension;
   page: number;
   onChange: (field: Dimension, page: number) => void;
@@ -173,6 +176,8 @@ function Breakdown({
   const groups = data.breakdowns[dimension];
   const count = data.group_counts[dimension];
   const pages = Math.ceil(count / data.group_size);
+  const [picked, setPicked] = useState<Group[]>([]);
+  const multiple = dimension === "facility_id" && count > 1 && data.fees.planner;
   return (
     <section className={styles.panel}>
       <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -180,11 +185,15 @@ function Breakdown({
           {t("Breakdown")} <span className="text-body-secondary">({count.toLocaleString()})</span>
         </h2>
         <Form.Select
+          id="industry-breakdown"
           size="sm"
           className="w-auto"
           aria-label={t("Group by")}
           value={dimension}
-          onChange={(event) => onChange(event.target.value as Dimension, 1)}
+          onChange={(event) => {
+            setPicked([]);
+            onChange(event.target.value as Dimension, 1);
+          }}
         >
           {Object.entries(fields).map(([field, label]) => (
             <option key={field} value={field}>
@@ -193,6 +202,24 @@ function Breakdown({
           ))}
         </Form.Select>
       </div>
+      {multiple && (
+        <div className="d-flex flex-wrap gap-2 align-items-center mb-2 small">
+          {picked.length ? (
+            <>
+              <Button size="sm" onClick={() => selectFacilities(picked)} disabled={busy}>
+                {t("Filter to selection ({{count}})", { count: picked.length })}
+              </Button>
+              <Button size="sm" variant="link" onClick={() => setPicked([])}>
+                {t("Clear selection")}
+              </Button>
+            </>
+          ) : (
+            <span className="text-body-secondary">
+              {t("Select facilities to combine their totals.")}
+            </span>
+          )}
+        </div>
+      )}
       <div className={styles.groupList} key={[dimension, page].join("-")}>
         <table className="table table-sm table-borderless mb-0 text-end align-middle">
           <thead>
@@ -207,16 +234,46 @@ function Breakdown({
             {groups.map((group) => (
               <tr key={group.key}>
                 <td className="text-start">
-                  <button
-                    type="button"
-                    title={t("Filter by {{name}}", { name: group.name })}
-                    onClick={() => select(dimension, group)}
-                  >
-                    {group.name}
-                    <span className={styles.track}>
-                      <span style={{ width: String((100 * group.jobs) / groups[0].jobs) + "%" }} />
-                    </span>
-                  </button>
+                  <div className="d-flex gap-2 align-items-start">
+                    {multiple && (
+                      <Form.Check
+                        aria-label={t("Include {{name}}", { name: group.name })}
+                        checked={picked.some((row) => row.key === group.key)}
+                        disabled={
+                          busy ||
+                          (picked.length >= 100 && !picked.some((row) => row.key === group.key))
+                        }
+                        onChange={(event) => {
+                          setPicked(
+                            event.target.checked
+                              ? [...picked, group]
+                              : picked.filter((row) => row.key !== group.key),
+                          );
+                        }}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      title={t("Filter by {{name}}", { name: group.name })}
+                      onClick={() => select(dimension, group)}
+                    >
+                      {group.name}
+                      {dimension === "facility_id" && data.fees.planner && (
+                        <small className="d-block text-body-secondary">
+                          {t("Owner tax {{amount}} · {{priced}}/{{jobs}} jobs", {
+                            amount: isk(group.owner_tax),
+                            priced: group.estimated_jobs,
+                            jobs: group.jobs,
+                          })}
+                        </small>
+                      )}
+                      <span className={styles.track}>
+                        <span
+                          style={{ width: String((100 * group.jobs) / groups[0].jobs) + "%" }}
+                        />
+                      </span>
+                    </button>
+                  </div>
                 </td>
                 <td>{group.jobs.toLocaleString()}</td>
                 <td>{group.runs.toLocaleString()}</td>
@@ -328,24 +385,37 @@ function JobFilters({
 export default function IndustryDashboard() {
   const { t } = useTranslation();
   const [days, setDays] = useState(30);
+  const [installedSince, setInstalledSince] = useState("");
+  const [draftDate, setDraftDate] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<readonly Filter[]>([]);
   const [dimension, setDimension] = useState<Dimension>("activity_id");
   const [groupPage, setGroupPage] = useState(1);
   const reload = useRef(false);
+  const facilities = filters.filter((filter) => filter.field === "facility_id");
+  const criteria = {
+    ...(installedSince ? { installed_since: installedSince } : { days }),
+    ...Object.fromEntries(
+      filters.filter(({ field }) => field !== "facility_id").map(({ field, key }) => [field, key]),
+    ),
+    ...(facilities.length > 1
+      ? { facility_ids: facilities.map((item) => Number(item.key)) }
+      : { facility_id: facilities.length ? Number(facilities[0].key) : undefined }),
+  };
   const query = {
-    days,
+    ...criteria,
     page,
     ...(groupPage > 1 ? { group_by: dimension, group_page: groupPage } : {}),
-    ...Object.fromEntries(filters.map(({ field, key }) => [field, key])),
   };
-  const changePeriod = (period: number) => {
+  const changePeriod = (period: number, since = "") => {
     setDays(period);
+    setInstalledSince(since);
+    setDraftDate(since || null);
     setGroupPage(1);
     setPage(1);
   };
   const { data, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ["industry", query],
+    queryKey: ["industry", criteria, page, groupPage, groupPage > 1 ? dimension : null],
     queryFn: ({ signal }) => {
       const reuse = !reload.current;
       reload.current = false;
@@ -353,7 +423,7 @@ export default function IndustryDashboard() {
     },
     retry: false,
     placeholderData: (previous, previousQuery) =>
-      (previousQuery?.queryKey[1] as IndustryFilters | undefined)?.days === days
+      JSON.stringify(previousQuery?.queryKey[1]) === JSON.stringify(criteria)
         ? previous
         : undefined,
     gcTime: 0,
@@ -379,7 +449,9 @@ export default function IndustryDashboard() {
   };
   const select: SelectGroup = (field, group) => {
     const rest = filters.filter((filter) => filter.field !== field);
-    const active = filters.some((filter) => filter.field === field && filter.key === group.key);
+    const active =
+      filters.length - rest.length === 1 &&
+      filters.some((filter) => filter.field === field && filter.key === group.key);
     update(active ? rest : [...rest, option(fields, field, group)]);
   };
   return (
@@ -389,15 +461,21 @@ export default function IndustryDashboard() {
           <h1 className="h3 mb-1">{t("Industry Dashboard")}</h1>
           {data && (
             <div className="text-body-secondary">
-              {data.since} – {data.as_of.slice(0, 10)} UTC · {t("Includes earlier open jobs")}
+              {data.since} – {data.as_of.slice(0, 10)} UTC ·{" "}
+              {installedSince ? t("Installed in this period") : t("Includes earlier open jobs")}
             </div>
           )}
         </div>
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex flex-wrap align-items-center gap-2">
           <Form.Select
             aria-label={t("Period")}
-            value={days}
-            onChange={(event) => changePeriod(Number(event.target.value))}
+            className="w-auto"
+            value={draftDate === null ? days : "since"}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "since") setDraftDate(data?.since ?? "");
+              else changePeriod(Number(value));
+            }}
           >
             {[7, 30, 90, 365].map((n) => (
               <option key={n} value={n}>
@@ -405,7 +483,30 @@ export default function IndustryDashboard() {
               </option>
             ))}
             <option value={0}>{t("All stored history")}</option>
+            <option value="since">{t("Installed since…")}</option>
           </Form.Select>
+          {draftDate !== null && (
+            <form
+              className="d-flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                changePeriod(0, draftDate);
+              }}
+            >
+              <Form.Control
+                type="date"
+                required
+                aria-label={t("Installed since (UTC)")}
+                min="2003-01-01"
+                max={new Date().toISOString().slice(0, 10)}
+                value={draftDate}
+                onChange={(event) => setDraftDate(event.target.value)}
+              />
+              <Button type="submit" disabled={!draftDate || draftDate === installedSince}>
+                {t("Apply")}
+              </Button>
+            </form>
+          )}
           <Button
             variant="outline-secondary"
             disabled={isFetching}
@@ -447,10 +548,25 @@ export default function IndustryDashboard() {
           <Summary data={data} select={select} />
           {data.totals.jobs ? (
             <>
+              <InstallationCosts
+                data={data}
+                showFacilities={() => {
+                  setGroupPage(1);
+                  setDimension("facility_id");
+                  document.getElementById("industry-breakdown")?.focus();
+                }}
+              />
               <div className={styles.insights}>
-                <Trend data={data.trend} monthly={days === 0 || days > 90} />
+                <Trend data={data.trend} monthly={data.monthly} />
                 <Breakdown
+                  key={JSON.stringify(criteria)}
                   {...{ data, fields, select, dimension }}
+                  selectFacilities={(selected) =>
+                    update([
+                      ...filters.filter(({ field }) => field !== "facility_id"),
+                      ...selected.map((group) => option(fields, "facility_id", group)),
+                    ])
+                  }
                   page={groupPage}
                   busy={isFetching}
                   onChange={(field, groupPage) => {

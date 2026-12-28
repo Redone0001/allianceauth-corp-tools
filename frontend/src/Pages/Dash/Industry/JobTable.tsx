@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { Button, Table } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import type { Dashboard } from "../../../api/industry";
-import { utcTime } from "./format";
+import { isk, utcTime } from "./format";
 import styles from "./Industry.module.css";
 
 export default function JobTable({
@@ -114,6 +114,32 @@ export default function JobTable({
                     <td colSpan={7}>
                       <dl className={styles.detail}>
                         <div>
+                          <dt>{t("Recorded job cost")}</dt>
+                          <dd>{isk(job.recorded_cost)}</dd>
+                        </div>
+                        {job.estimate && (
+                          <>
+                            <div>
+                              <dt>{t("Estimated owner tax")}</dt>
+                              <dd>{isk(job.estimate.owner_tax)}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("CCP / NPC fees")}</dt>
+                              <dd>{isk(job.estimate.ccp_fees)}</dd>
+                            </div>
+                            <div>
+                              <dt>{t("Estimated installation")}</dt>
+                              <dd>{isk(job.estimate.installation)}</dd>
+                            </div>
+                          </>
+                        )}
+                        {job.estimate_unavailable && (
+                          <div>
+                            <dt>{t("Estimate unavailable")}</dt>
+                            <dd>{job.estimate_unavailable}</dd>
+                          </div>
+                        )}
+                        <div>
                           <dt>{t("Source")}</dt>
                           <dd>{job.names.source}</dd>
                         </div>
@@ -160,7 +186,7 @@ export default function JobTable({
       </Table>
       <small className="text-body-secondary">
         {t(
-          "Expand a job to see its source and timestamps. A dash means no result was recorded. One run can produce multiple items.",
+          "Expand a job to see fees, source and timestamps. A dash means data is unavailable. One run can produce multiple items.",
         )}
       </small>
     </section>

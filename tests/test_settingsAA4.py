@@ -36,6 +36,9 @@ INSTALLED_APPS += [
     'eve_sde'
 ]
 
+if os.environ.get("CT_TEST_INDUSTRY_PLANNER") == "1":
+    INSTALLED_APPS += ["eveuniverse", "aa_industry_planner"]
+
 ROOT_URLCONF = 'tests.urls'
 
 NOSE_ARGS = [

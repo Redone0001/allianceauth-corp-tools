@@ -4,7 +4,8 @@ import logging
 from array import array
 from collections import Counter, defaultdict
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
 from hashlib import sha256
 from itertools import groupby, islice
 from operator import itemgetter
@@ -13,6 +14,7 @@ from uuid import uuid4
 
 from eve_sde.models import ItemType, NPCStation
 from ninja import Field, NinjaAPI, Query, Schema
+from pydantic import field_validator
 
 from django.core.cache import cache
 from django.db import DatabaseError, connection
@@ -26,6 +28,8 @@ from corptools import models
 from corptools.api import schema
 from corptools.api.helpers import can_view_industry, has_corp_manager_permission
 
+from .industry_fees import planner_for
+
 logger = logging.getLogger(__name__)
 
 CACHE_SECONDS = 60
@@ -37,12 +41,13 @@ OPEN = ("active", "ready", "paused")
 JOB_FIELDS = (
     "pk", "job_id", "activity_id", "product_type_id", "blueprint_type_id",
     "facility_id", "installer_id", "status", "runs", "successful_runs",
-    "start_date", "end_date", "completed_date",
+    "start_date", "end_date", "completed_date", "cost",
 )
 
 
 class IndustryFilters(Schema):
     days: int = Field(30, ge=0, le=365)  # 0 selects all stored history
+    installed_since: Optional[date] = None
     page: int = Field(1, ge=1)
     group_by: str = Field("activity_id", max_length=32)
     group_page: int = Field(1, ge=1)
@@ -51,11 +56,19 @@ class IndustryFilters(Schema):
     product_type_id: Optional[int] = None
     blueprint_type_id: Optional[int] = None
     facility_id: Optional[int] = None
+    facility_ids: list[int] = Field(default_factory=list, max_length=100)
     system_id: Optional[int] = None
     corporation_id: Optional[int] = None
     installer_id: Optional[int] = None
     state: Optional[str] = Field(None, max_length=32)
     source: Optional[str] = Field(None, max_length=16)
+
+    @field_validator("installed_since")
+    @classmethod
+    def validate_install_date(cls, value):
+        if value and not date(2003, 1, 1) <= value <= timezone.now().date():
+            raise ValueError("Choose a date in EVE's history through today (UTC).")
+        return value
 
 
 class _DashboardBusy(Exception):
@@ -176,7 +189,9 @@ def _candidate_ids(personal, corporate, since, now, filters):
     # Restrict candidate IDs early. Recheck all filters after merging so a
     # conflicting duplicate can never change the meaning of a filter.
     criteria = Q()
-    if since:
+    if filters.installed_since:
+        criteria &= Q(start_date__gte=since)
+    elif since:
         criteria &= (
             Q(status__in=OPEN) | Q(start_date__gte=since) | Q(completed_date__gte=since)
             | Q(completed_date__isnull=True, end_date__range=(since, now))
@@ -185,6 +200,8 @@ def _candidate_ids(personal, corporate, since, now, filters):
         value = getattr(filters, field)
         if value is not None:
             criteria &= Q(**{field: value})
+    if filters.facility_ids:
+        criteria &= Q(facility_id__in=filters.facility_ids)
     if not criteria:
         return None
     ids = personal.filter(criteria).values_list("job_id", flat=True).union(
@@ -225,6 +242,8 @@ def _merge(copies, checks, corp_info):
     if len(copies) > 1:
         copies.sort(key=rank, reverse=True)
     job = copies[0]
+    if job["cost"] is None and len(copies) > 1:
+        job["cost"] = next((row["cost"] for row in copies if row["cost"] is not None), None)
     corporate = next((row for row in copies if row["source"] == "corporation"), None)
     job["corporation_id"] = corp_info[corporate["audit_pk"]][0] if corporate else None
     if corporate and any(row["source"] == "character" for row in copies):
@@ -373,20 +392,25 @@ def _trend(started, delivered, since, today, monthly):
     return periods
 
 
-def _summarize(personal, corporate, checks, corp_info, filters, criteria, now):
+def _summarize(personal, corporate, checks, corp_info, filters, criteria, now, planner):
     since = None
-    if filters.days:
+    if filters.installed_since:
+        since = datetime.combine(filters.installed_since, datetime.min.time(), tzinfo=dt_timezone.utc)
+    elif filters.days:
         since = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=filters.days - 1)
-    monthly = not filters.days or filters.days > 90
+    monthly = not since or (now.date() - since.date()).days >= 90
 
     def bucket(timestamp):
         day = timestamp.date()
         return day.replace(day=1) if monthly else day
 
     ids = _candidate_ids(personal, corporate, since, now, filters)
+    selected_facilities = set(filters.facility_ids)
     rows = _rows(personal, corporate, ids)
     first_day = since.date() if since else now.date()
     totals = _counts()
+    recorded_cost = Decimal(0)
+    recorded_jobs = 0
     groups = {field: defaultdict(_counts) for field in schema.IndustryBreakdowns.model_fields}
     started, delivered = Counter(), Counter()
     facilities, systems, by_facility = {}, {}, {}
@@ -403,10 +427,21 @@ def _summarize(personal, corporate, checks, corp_info, filters, criteria, now):
             by_facility.update(mapping)
 
         for job in jobs:
+            # The winning copy of a job can have an earlier start than the
+            # candidate. Installation reporting always uses the merged start.
+            if filters.installed_since and job["start_date"] < since:
+                continue
+            if selected_facilities and job["facility_id"] not in selected_facilities:
+                continue
             job["system_id"] = by_facility[job["facility_id"]]
             if criteria and any((job[key] or 0) != value for key, value in criteria.items()):
                 continue
             _add(totals, job)
+            if job["cost"] is not None:
+                recorded_cost += job["cost"]
+                recorded_jobs += 1
+            if planner:
+                planner.add(job)
             for field, counts in groups.items():
                 _add(counts[job[field] or 0], job)
             if not since:
@@ -422,6 +457,14 @@ def _summarize(personal, corporate, checks, corp_info, filters, criteria, now):
     ordered.sort(reverse=True)
     job_ids = array("q", (job_id for _, job_id in ordered))
     del ordered
+    fees = {
+        "recorded_jobs": recorded_jobs,
+        "recorded_cost": format(recorded_cost, ".2f") if recorded_jobs else None,
+        "planner": None,
+    }
+    quotes = {}
+    if planner:
+        fees["planner"], quotes = planner.summarize(now, _batches, groups["facility_id"])
     labels = _labels(groups, facilities, systems, dict(corp_info.values()))
     order = {
         field: sorted(counts, key=lambda key: (-counts[key]["jobs"], _name(labels, field, key), key))
@@ -429,23 +472,27 @@ def _summarize(personal, corporate, checks, corp_info, filters, criteria, now):
     }
     return {
         "as_of": now, "since": first_day, "totals": totals, "groups": groups,
+        "fees": fees, "quotes": quotes, "monthly": monthly,
         "trend": _trend(started, delivered, first_day, now.date(), monthly),
         "job_ids": job_ids, "by_facility": by_facility, "labels": labels, "order": order,
     }
 
 
-def _cache_key(user, checks, corp_info, days, criteria, now):
+def _cache_key(user, checks, corp_info, filters, criteria, now, planner):
     # Recompute membership every time. Include the precise visible owners,
     # their industry sync times and the UTC day. Pages and search share totals.
     scope = [(source, sorted(owners.items())) for source, owners in checks.items()]
-    key = (user.pk, get_language(), now.date(), days, criteria, scope, sorted(corp_info.items()))
-    return "corptools:industry:v1:" + sha256(repr(key).encode()).hexdigest()
+    key = (user.pk, get_language(), now.date(), filters.days, filters.installed_since,
+           sorted(set(filters.facility_ids)), criteria, scope, sorted(corp_info.items()),
+           planner.scope if planner else None)
+    return "corptools:industry:v2:" + sha256(repr(key).encode()).hexdigest()
 
 
 def industry_dashboard(user, filters, now, *, reuse=False):
     personal, corporate, checks, coverage, corp_info = _visible_sources(user, now)
     criteria = filters.model_dump(include=set(schema.IndustryBreakdowns.model_fields), exclude_none=True)
-    key = _cache_key(user, checks, corp_info, filters.days, criteria, now)
+    planner = planner_for(user)
+    key = _cache_key(user, checks, corp_info, filters, criteria, now, planner)
     summary = None
     if reuse:
         try:
@@ -454,7 +501,7 @@ def industry_dashboard(user, filters, now, *, reuse=False):
             logger.warning("Industry summary cache unavailable", exc_info=True)
     if summary is None:
         with _building_summary(key):
-            summary = _summarize(personal, corporate, checks, corp_info, filters, criteria, now)
+            summary = _summarize(personal, corporate, checks, corp_info, filters, criteria, now, planner)
             try:
                 cache.set(key, summary, CACHE_SECONDS)
             except Exception:
@@ -467,13 +514,17 @@ def industry_dashboard(user, filters, now, *, reuse=False):
         rows = _rows(personal, corporate, list(ids))
         for job in _jobs_in_period(rows, checks, corp_info, None, summary["as_of"]):
             job["system_id"] = summary["by_facility"].get(job["facility_id"])
+            job["recorded_cost"] = format(job["cost"], ".2f") if job["cost"] is not None else None
+            if planner:
+                planner.detail(job, summary["quotes"])
             job["names"] = {
                 field: _name(summary["labels"], field, job[field] or 0) for field in summary["groups"]
             }
             page[job["job_id"]] = job
     return {
         "as_of": summary["as_of"], "since": summary["since"], **coverage,
-        "totals": summary["totals"], "trend": summary["trend"],
+        "totals": summary["totals"], "trend": summary["trend"], "monthly": summary["monthly"],
+        "fees": summary["fees"],
         "breakdowns": _breakdowns(summary, filters),
         "group_counts": {field: len(counts) for field, counts in summary["groups"].items()},
         "group_size": GROUP_SIZE,

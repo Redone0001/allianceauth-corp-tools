@@ -6148,6 +6148,23 @@
           },
           {
             "in": "query",
+            "name": "installed_since",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Installed Since"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
             "name": "page",
             "schema": {
               "default": 1,
@@ -6251,6 +6268,19 @@
                 }
               ],
               "title": "Facility Id"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "facility_ids",
+            "schema": {
+              "items": {
+                "type": "integer"
+              },
+              "maxItems": 100,
+              "title": "Facility Ids",
+              "type": "array"
             },
             "required": false
           },
@@ -11506,6 +11536,18 @@
             "title": "Days",
             "type": "integer"
           },
+          "installed_since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Since"
+          },
           "page": {
             "default": 1,
             "minimum": 1,
@@ -11573,6 +11615,14 @@
               }
             ],
             "title": "Facility Id"
+          },
+          "facility_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "title": "Facility Ids",
+            "type": "array"
           },
           "system_id": {
             "anyOf": [
@@ -11819,6 +11869,13 @@
           "totals": {
             "$ref": "#/components/schemas/IndustryCounts"
           },
+          "fees": {
+            "$ref": "#/components/schemas/IndustryFees"
+          },
+          "monthly": {
+            "title": "Monthly",
+            "type": "boolean"
+          },
           "trend": {
             "items": {
               "$ref": "#/components/schemas/IndustryPeriod"
@@ -11862,6 +11919,8 @@
           "characters",
           "corporations",
           "totals",
+          "fees",
+          "monthly",
           "trend",
           "breakdowns",
           "group_counts",
@@ -11912,6 +11971,22 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "estimated_jobs": {
+            "default": 0,
+            "title": "Estimated Jobs",
+            "type": "integer"
+          },
+          "owner_tax": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Tax"
           }
         },
         "required": ["jobs", "runs", "successful_runs", "reporting_jobs", "key", "name"],
@@ -12021,6 +12096,38 @@
             },
             "title": "Names",
             "type": "object"
+          },
+          "recorded_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Cost"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndustryEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimate_unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Unavailable"
           }
         },
         "required": [
@@ -12063,6 +12170,89 @@
         },
         "required": ["start", "started", "delivered"],
         "title": "IndustryPeriod",
+        "type": "object"
+      },
+      "IndustryEstimate": {
+        "properties": {
+          "installation": {
+            "title": "Installation",
+            "type": "string"
+          },
+          "owner_tax": {
+            "title": "Owner Tax",
+            "type": "string"
+          },
+          "ccp_fees": {
+            "title": "Ccp Fees",
+            "type": "string"
+          }
+        },
+        "required": ["installation", "owner_tax", "ccp_fees"],
+        "title": "IndustryEstimate",
+        "type": "object"
+      },
+      "IndustryFees": {
+        "properties": {
+          "recorded_jobs": {
+            "title": "Recorded Jobs",
+            "type": "integer"
+          },
+          "recorded_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded Cost"
+          },
+          "planner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndustryPlannerFees"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["recorded_jobs", "recorded_cost", "planner"],
+        "title": "IndustryFees",
+        "type": "object"
+      },
+      "IndustryPlannerFees": {
+        "properties": {
+          "estimated_jobs": {
+            "title": "Estimated Jobs",
+            "type": "integer"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndustryEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alpha_tax_rate": {
+            "title": "Alpha Tax Rate",
+            "type": "number"
+          },
+          "unavailable": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Unavailable",
+            "type": "object"
+          }
+        },
+        "required": ["estimated_jobs", "estimate", "alpha_tax_rate", "unavailable"],
+        "title": "IndustryPlannerFees",
         "type": "object"
       }
     },

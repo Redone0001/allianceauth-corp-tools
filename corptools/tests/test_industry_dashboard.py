@@ -1,9 +1,14 @@
 from datetime import datetime, timedelta, timezone
+from unittest import skipUnless
 from unittest.mock import patch
 
-from eve_sde.models import ItemType, NPCStation, SolarSystem
+from eve_sde.models import (
+    BlueprintActivity, BlueprintActivityMaterial, BlueprintActivityProduct,
+    ItemCategory, ItemGroup, ItemType, NPCStation, SolarSystem,
+)
 
-from django.contrib.auth.models import Permission
+from django.apps import apps
+from django.contrib.auth.models import Group, Permission
 from django.core.cache.backends.locmem import LocMemCache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -24,7 +29,7 @@ API = "/audit/api/dash/industry"
 PAGE = "/audit/r/dash/industry"
 
 
-class TestIndustryDashboard(CorptoolsTestCase):
+class IndustryCase(CorptoolsTestCase):
     def setUp(self):
         super().setUp()
         # The test DB reuses audit and viewer IDs across rolled-back tests.
@@ -58,6 +63,41 @@ class TestIndustryDashboard(CorptoolsTestCase):
     def menu(self, area):
         return [item["link"] for section in self.client.get(f"/audit/api/{area}/menu").json()
                 for item in section["links"] or []]
+
+
+class TestIndustryDashboard(IndustryCase):
+    def test_recorded_cost_only_uses_visible_copies_and_counts_zero(self):
+        self.user1.user_permissions.add(self.view)
+        self.job(1, self.ca1, cost="15.99")
+        self.job(1, self.ca2, status="delivered", completed_date=NOW)
+        self.job(2, cost=0)
+        self.job(3)
+        self.job(3, self.cp1, cost="5000.00")
+        data = self.dashboard()
+        self.assertEqual(data["fees"], {"recorded_cost": "15.99", "recorded_jobs": 2, "planner": None})
+        self.assertEqual({j["job_id"]: j["recorded_cost"] for j in data["jobs"]},
+                         {1: "15.99", 2: "0.00", 3: None})
+        self.assertEqual(self.dashboard(state="active")["fees"]["recorded_cost"], "0.00")
+        self.assertIsNone(self.dashboard(state="ready")["fees"]["recorded_cost"])
+
+    def test_installed_since_is_inclusive_and_excludes_older_open_and_delivered_jobs(self):
+        self.user1.user_permissions.add(self.view, self.own_corp_manager)
+        midnight = datetime(2026, 3, 1, tzinfo=timezone.utc)
+        self.job(1, start_date=midnight, cost=5)
+        self.job(2, start_date=midnight - timedelta(seconds=1), cost=7)
+        self.job(3, start_date=midnight - DAY, status="delivered", completed_date=NOW)
+        self.job(4, start_date=NOW)
+        self.job(4, self.cp1, start_date=midnight - DAY, status="delivered", completed_date=NOW)
+        self.assertEqual(self.dashboard()["totals"]["jobs"], 4)
+        with patch("corptools.api.character.industry.timezone.now", return_value=NOW):
+            data = self.client.get(API, {"installed_since": "2026-03-01"}, HTTP_X_INDUSTRY_REUSE="1").json()
+            self.assertEqual(self.client.get(API, {"installed_since": "2026-04-04"}).status_code, 422)
+        self.assertEqual(data["since"], "2026-03-01")
+        self.assertEqual([j["job_id"] for j in data["jobs"]], [1])
+        self.assertEqual(data["fees"]["recorded_cost"], "5.00")
+        self.assertEqual(data["trend"][0]["started"], 1)
+        self.assertFalse(data["monthly"])
+        self.assertTrue(self.dashboard(installed_since="2025-01-01")["monthly"])
 
     def test_denials_and_navigation(self):
         self.assertEqual(reverse("corptools:industry_dashboard"), PAGE)
@@ -420,3 +460,186 @@ class TestIndustryDashboard(CorptoolsTestCase):
             finally:
                 cursor.execute("SET SESSION max_statement_time = %s", [original])
         self.assertEqual(self.dashboard()["totals"]["jobs"], 1)
+
+
+@skipUnless(apps.is_installed("aa_industry_planner"), "requires optional Industry Planner")
+class TestPlannerFees(IndustryCase):
+    def setUp(self):
+        super().setUp()
+        from aa_industry_planner import models as planner
+
+        self.planner = planner
+        self.access = Permission.objects.get_by_natural_key("access_planner", "aa_industry_planner", "access")
+        self.user1.user_permissions.add(self.view, self.access)
+        self.system = SolarSystem.objects.create(pk=30000001, name="Test system", security_status=-0.5)
+        self.facility = planner.Facility.objects.create(
+            name="Planner only name", structure_id=40, solar_system=self.system,
+        )
+        self.group = ItemGroup.objects.create(
+            id=25, name="Frigates", category=ItemCategory.objects.create(id=6, name="Ships"),
+        )
+        for pk in (20, 50, 100):
+            ItemType.objects.create(pk=pk, group=self.group, name=f"Item {pk}")
+        self.recipe("manufacturing")
+        planner.AdjustedPrice.objects.create(type_id=100, adjusted_price=1999, updated_at=NOW)
+        models.EveLocation.objects.create(location_id=40, location_name="Local facility", system=self.system)
+
+    def recipe(self, activity):
+        self.planner.FacilityService.objects.create(
+            facility=self.facility, activity=activity, facility_tax="0.01", scc_surcharge="0.04",
+        )
+        self.planner.SystemCostIndex.objects.create(
+            solar_system=self.system, activity=activity, cost_index="0.05", recorded_at=NOW,
+        )
+        recipe = BlueprintActivity.objects.create(
+            id=f"20:{activity}", activity=activity, blueprint_item_type_id=20, time=60,
+        )
+        BlueprintActivityProduct.objects.create(blueprint_activity=recipe, item_type_id=50, quantity=10)
+        BlueprintActivityMaterial.objects.create(blueprint_activity=recipe, item_type_id=100, quantity=1)
+
+    def test_scoped_totals_round_each_job_before_adding_across_all_pages(self):
+        from aa_industry_planner import engine
+
+        self.user1.user_permissions.add(self.own_corp_manager)
+        for job_id in range(1, 31):
+            self.job(job_id, runs=1, cost="21.45")
+        self.job(1, self.cp1, runs=1, cost="21.45")
+        self.job(50, self.ca3, runs=100)
+        self.job(51, self.cp2, runs=100)
+        self.job(52, runs=10, installer_id=3)
+        self.job(53, runs=20, start_date=NOW - 12 * DAY)
+        self.job(54, runs=1, facility_id=900)
+        with patch.object(engine, "installation_cost", wraps=engine.installation_cost) as calc:
+            data = self.dashboard(installed_since="2026-04-01", installer_id=1,
+                                  system_id=self.system.pk, page=2)
+            calc.assert_called_once()
+        fees = data["fees"]
+        self.assertEqual(len(data["jobs"]), 5)
+        self.assertEqual(fees["recorded_cost"], "643.50")
+        self.assertEqual(fees["planner"]["estimated_jobs"], 30)
+        self.assertEqual(fees["planner"]["estimate"],
+                         {"installation": "5940", "owner_tax": "570", "ccp_fees": "5370"})
+        self.assertEqual(data["breakdowns"]["facility_id"][0]["owner_tax"], "570")
+        self.assertEqual(data["jobs"][-1]["source"], "both")
+        self.assertEqual(data["jobs"][-1]["estimate"],
+                         {"installation": "198", "owner_tax": "19", "ccp_fees": "179"})
+        self.assertFalse(self.planner.UserPreferences.objects.exists())
+        self.assertEqual(self.dashboard(source="both")["fees"]["planner"]["estimated_jobs"], 1)
+        self.assertEqual(self.dashboard(installer_id=3)["fees"]["planner"]["estimate"]["owner_tax"], "199")
+
+    def test_permission_and_facility_changes_take_effect_on_cached_requests(self):
+        self.job(1, runs=1)
+        group = Group.objects.create(name="Manufacturer")
+        self.facility.allowed_groups.add(group)
+        self.user1.groups.add(group)
+
+        def reuse():
+            with patch("corptools.api.character.industry.timezone.now", return_value=NOW):
+                return self.client.get(API, HTTP_X_INDUSTRY_REUSE="1").json()
+
+        self.assertEqual(reuse()["fees"]["planner"]["estimate"]["owner_tax"], "19")
+        self.user1.groups.remove(group)
+        data = reuse()
+        self.assertEqual(data["totals"]["jobs"], 1)
+        self.assertIsNone(data["fees"]["planner"]["estimate"])
+        self.assertIsNone(data["breakdowns"]["facility_id"][0]["owner_tax"])
+        self.assertIsNone(data["jobs"][0]["estimate"])
+        self.assertNotIn("Planner only name", str(data))
+        self.user1.groups.add(group)
+        self.planner.FacilityService.objects.update(facility_tax="0.02")
+        self.assertEqual(reuse()["fees"]["planner"]["estimate"]["owner_tax"], "39")
+        self.planner.FacilityService.objects.update(online=False)
+        self.assertIsNone(reuse()["fees"]["planner"]["estimate"])
+        self.user1.user_permissions.remove(self.access)
+        self.assertIsNone(reuse()["fees"]["planner"])
+        self.user1.user_permissions.set([self.access])
+        self.assertEqual(self.client.get(API).status_code, 403)
+
+    def test_selected_facilities_include_other_installers_and_exclude_other_owners(self):
+        self.user1.user_permissions.add(self.own_corp_manager)
+        for location in (41, 42):
+            facility = self.planner.Facility.objects.create(
+                name=f"Site {location}", structure_id=location, solar_system=self.system,
+            )
+            self.planner.FacilityService.objects.create(
+                facility=facility, activity="manufacturing", facility_tax="0.02",
+            )
+            models.EveLocation.objects.create(location_id=location, location_name=facility.name, system=self.system)
+        self.job(1, runs=1, cost=10)
+        self.job(2, self.cp1, runs=1, cost=15, installer_id=3, facility_id=41)
+        self.job(3, runs=1, cost=20, facility_id=42)
+        self.job(4, self.ca3, runs=1, cost=500, facility_id=41)
+        # A visible, closed duplicate moved out of the selected facilities.
+        self.job(5, runs=1, cost=20)
+        self.job(5, self.cp1, runs=1, cost=20, facility_id=42, status="delivered", completed_date=NOW)
+        params = dict(system_id=self.system.pk, installed_since="2026-03-30")
+        data = self.dashboard(facility_ids=[40, 41, 41], **params)
+        self.assertEqual([j["job_id"] for j in data["jobs"]], [2, 1])
+        self.assertEqual(data["fees"]["recorded_cost"], "25.00")
+        self.assertEqual(data["fees"]["planner"]["estimate"]["owner_tax"], "58")
+        self.assertEqual({g["key"] for g in data["breakdowns"]["facility_id"]}, {40, 41})
+        with patch("corptools.api.character.industry.timezone.now", return_value=NOW):
+            other = self.client.get(API, dict(params, facility_ids=[42]), HTTP_X_INDUSTRY_REUSE="1").json()
+        self.assertEqual(other["fees"]["planner"]["estimate"]["owner_tax"], "78")
+
+    def test_reactions_station_tax_alpha_preference_and_partial_coverage(self):
+        self.recipe("reaction")
+        self.planner.UserPreferences.objects.create(user=self.user1, alpha_clone_tax="0.02")
+        station = self.planner.Facility.objects.create(
+            structure_id=60000001, name="Station", solar_system=self.system,
+        )
+        self.planner.FacilityService.objects.create(
+            facility=station, activity="manufacturing", facility_tax="0.01",
+        )
+        self.job(1, activity_id=9, runs=1)
+        self.job(2, activity_id=11, runs=1)
+        self.job(3, facility_id=60000001, runs=1)
+        self.job(4, activity_id=8)
+        self.job(5, product_type_id=0)
+        self.job(6, blueprint_type_id=21)
+        self.job(7, facility_id=401)
+        data = self.dashboard()
+        fees = data["fees"]["planner"]
+        self.assertEqual(data["totals"]["jobs"], 7)
+        self.assertEqual(fees["estimated_jobs"], 3)
+        self.assertEqual(fees["estimate"], {"installation": "714", "owner_tax": "38", "ccp_fees": "676"})
+        self.assertEqual(sum(fees["unavailable"].values()), 4)
+        self.assertEqual(fees["alpha_tax_rate"], 0.02)
+        jobs = {row["job_id"]: row for row in data["jobs"]}
+        self.assertEqual(jobs[3]["estimate"]["owner_tax"], "0")
+        for job_id in (4, 5, 6, 7):
+            self.assertIsNone(jobs[job_id]["estimate"])
+            self.assertTrue(jobs[job_id]["estimate_unavailable"])
+
+    def test_prices_and_latest_indices_must_be_current(self):
+        self.job(1, runs=1)
+        self.planner.SystemCostIndex.objects.create(
+            solar_system=self.system, activity="manufacturing", cost_index="0.4",
+            recorded_at=NOW - timedelta(hours=1),
+        )
+        self.planner.AdjustedPrice.objects.update(updated_at=NOW - 2 * DAY)
+        self.assertEqual(self.dashboard()["jobs"][0]["estimate"]["installation"], "198")
+        self.planner.AdjustedPrice.objects.update(updated_at=NOW - 3 * DAY)
+        self.assertIsNone(self.dashboard()["fees"]["planner"]["estimate"])
+        self.planner.AdjustedPrice.objects.update(updated_at=NOW, adjusted_price=0)
+        self.assertEqual(self.dashboard()["fees"]["planner"]["estimate"]["owner_tax"], "0")
+        self.planner.SystemCostIndex.objects.filter(recorded_at=NOW).delete()
+        self.planner.SystemCostIndex.objects.update(recorded_at=NOW - timedelta(hours=7))
+        self.assertIsNone(self.dashboard()["fees"]["planner"]["estimate"])
+
+    def test_automatic_fit_and_bounded_database_queries(self):
+        for pk in (35827, 35878):
+            ItemType.objects.create(pk=pk, group=self.group, name=f"Item {pk}")
+        self.facility.structure_type_id = 35827
+        self.facility.save()
+        self.planner.FacilityModule.objects.create(facility=self.facility, item_type_id=35878)
+        self.job(1, runs=1)
+        self.assertEqual(self.dashboard()["jobs"][0]["estimate"]["installation"], "193")
+        with CaptureQueriesContext(connection) as few:
+            self.dashboard()
+        for job_id in range(2, 52):
+            self.job(job_id, runs=job_id)
+        with CaptureQueriesContext(connection) as many:
+            data = self.dashboard()
+        self.assertEqual(data["fees"]["planner"]["estimated_jobs"], 51)
+        self.assertEqual(len(few), len(many))

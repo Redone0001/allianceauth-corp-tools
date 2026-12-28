@@ -80,6 +80,50 @@
   color: var(--bs-secondary-color);
 }
 
+.fees {
+  margin-top: 1rem;
+}
+
+.feeGrid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.feeGrid dt {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.feeGrid dd {
+  margin: 0.1rem 0 0;
+  font-size: clamp(1rem, 1.65cqw, 1.25rem);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.feeGrid > div:last-child {
+  border-inline-start: 1px solid var(--bs-border-color);
+  padding-inline-start: 1rem;
+}
+
+.fees summary {
+  cursor: pointer;
+}
+
+@container (max-width: 55rem) {
+  .feeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .feeGrid > div:last-child {
+    padding: 0;
+    border: 0;
+  }
+}
+
 .summary button:not(:disabled):hover,
 .summary button:focus-visible {
   outline: 2px solid currentColor;

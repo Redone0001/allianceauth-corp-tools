@@ -218,6 +218,36 @@ Open jobs stay visible even when they started earlier. Starts and deliveries use
 An active job past its scheduled end is flagged separately. A delivery without a recorded completion time does not count in the delivery trend.
 The successful run total includes only reported results from delivered jobs. Item quantities can differ from runs.
 
+#### Installation costs and facility income
+
+**Recorded job cost** adds the costs stored on matching CorpTools jobs. A recorded zero counts.
+Missing values are excluded. The job count beside the subtotal shows how much of the selection it covers.
+
+With [AA Industry Planner](https://github.com/Redone0001/aa-industry-planner) installed on the same Auth site,
+viewers with `aa_industry_planner.access_planner` can also see installation estimates. Configure the
+facilities, service rates and public data refresh in Planner and load the local EVE SDE. The dashboard uses
+the viewer's active, permitted facilities and online services. It never reads Planner jobs, personal plans,
+inventory or tokens. Opening the dashboard does not trigger a data refresh.
+
+To estimate income for several structures over a specific period, choose **Installed since…**, enter the
+first UTC date and click **Apply**. This mode excludes earlier starts even if a job is still open or was
+delivered later. Filter by system, click **Owner tax by facility**, select the relevant sites and apply the
+selection. A corporation filter narrows the jobs to that corporation's work. Leave it clear to include other
+installers using the same sites. Totals cover all filtered jobs across pages, including every selected status.
+
+Planner reprices manufacturing and reactions at the actual job facility using the blueprint recipe, run count,
+adjusted material prices (up to 48 hours old), system index (up to 6 hours old), current fit or manual multiplier,
+service tax and SCC surcharge. The viewer's Planner Alpha tax rate applies to every estimate and defaults to zero.
+Planner rounds each job individually. **Estimated owner tax** and **CCP / NPC fees** sum to the estimated
+installation cost. NPC stations have zero player-owner tax. Material purchases are outside this calculation.
+
+Expand **Current rates only** for skipped-job counts and a job row for individual fees. Unsupported activities,
+unavailable facilities, mismatched recipes and missing or stale inputs stay visible with no estimate.
+The figures use current rates and visible job history. They cannot verify historical ownership, discounts,
+payments or tax receipts. The dashboard does not issue bills.
+
+#### Filters and data freshness
+
 Select a status or a breakdown row to filter the dashboard, or search for a name or ID across all breakdown pages.
 Totals and trends include all matching jobs. Jobs and breakdowns have separate page controls.
 Expand a job to inspect its source, IDs and timestamps. **Data coverage** shows the range of recorded industry checks for visible audits.
