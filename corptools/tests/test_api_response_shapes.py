@@ -19,6 +19,9 @@ from unittest.mock import patch
 # Third Party
 from eve_sde import models as sde
 
+# Alliance Auth
+from allianceauth.authentication.models import CharacterOwnership
+
 # AA Example App
 from corptools import models as ct
 from corptools.models.eve_models import EveName
@@ -487,6 +490,27 @@ class TestDashboardShapes(ApiShapeTestCase):
 
 
 class TestCorporationStatusShapes(ApiShapeTestCase):
+    def test_director_sees_both_alts_in_their_corp_without_the_external_main(self):
+        # User3's main is in corp3. Only the two alts belong to corp4.
+        CharacterOwnership.objects.create(
+            user=self.user3, character=self.char8, owner_hash="alt8")
+        self.corp4.member_count = 2
+        self.corp4.save()
+        for audit, balance in ((self.ca5, 1000), (self.ca7, 100), (self.ca8, 200)):
+            audit.balance = balance
+            audit.save()
+        self.user3.user_permissions.add(self.director_manager)
+        self.client.force_login(self.user3)
+
+        with patch.object(ct.CharacterAudit, "is_active", return_value=True):
+            data = self.get_json(
+                f"/audit/api/corporation/{self.corp4.corporation_id}/character/status")
+
+        self.assertEqual(data["characters"], {
+            "known_and_alts": 2, "known_in_corp": 2, "in_corp": 2,
+            "liquid": 300, "bad": 0,
+        })
+
     def test_character_status(self):
         # user1's characters, both in corp1: one active with ISK, one
         # inactive with no balance recorded
@@ -848,6 +872,17 @@ class TestMiningShapes(ApiShapeTestCase):
                 {"id": self.char1.character_id,
                  "name": self.char1.character_name},
             ]))
+
+    def test_alt_corp_mining_lists_the_miner_without_the_external_main(self):
+        self.char2.corporation_id = self.corp2.corporation_id
+        self.char2.save()
+        data = self.get_mining(
+            f"/audit/api/corporation/{self.corp2.corporation_id}/mining?look_back=3")
+
+        self.assertEqual(data["total_volume"], 50)
+        self.assertEqual(data["data"][2]["characters"], [
+            {"id": self.char2.character_id, "name": self.char2.character_name},
+        ])
 
     def test_mining_characters(self):
         self.assertEqual(

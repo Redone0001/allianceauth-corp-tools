@@ -310,7 +310,7 @@ Restart Celery workers after upgrading. No additional periodic task is needed.
 
 There are some basic access perms
 
-All permissions are filtered by main character, if a person has neutral alts loaded they will also be visible to someone who can see their main.
+Member Audit uses the account's main character to determine access to linked alts.
 
 ### Character
 
@@ -335,6 +335,12 @@ Set **Group Leaders** or **Group Leader Groups** on each group to review. Allian
 Applicant access ends when the last qualifying join request is approved, rejected, or withdrawn. Grant both permissions for continuous access after approval. Membership access ends when the member leaves the last qualifying group or the reviewer stops leading it. Any independent audit permissions still apply.
 
 ### Corporation
+
+In **Corp Audit → At a Glance**, the member count includes visible, linked
+characters in the selected corporation even when their main belongs elsewhere.
+Member totals also include visible alts of mains in the selected corporation.
+Each character counts once per view, so totals for different corporations can
+overlap. Corporation access alone does not grant access to personal audit data.
 
 | Perm                    | Admin Site | Perm                                                                         | Description                                                        |
 | ----------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |

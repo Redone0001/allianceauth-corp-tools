@@ -228,6 +228,24 @@ class TestGetAltsQueryset(CorptoolsTestCase):
 # ---------------------------------------------------------------------------
 
 class TestGetCorporationCharacters(CorptoolsTestCase):
+    def test_alt_in_both_views_without_unlinked_characters_or_duplicates(self):
+        self.user1.user_permissions.add(self.view_all_permission)
+        request = mock.Mock(user=self.user1)
+
+        main_corp = get_corporation_characters(request, self.corp3.corporation_id)
+        alt_corp = get_corporation_characters(request, self.corp4.corporation_id)
+
+        # Char6 and char8 have audits but no current owner.
+        self.assertCountEqual(main_corp, [self.char5, self.char7])
+        self.assertCountEqual(alt_corp, [self.char7])
+
+    def test_corporation_access_alone_does_not_grant_character_access(self):
+        self.user1.user_permissions.add(self.global_corp_manager)
+        request = mock.Mock(user=self.user1)
+
+        chars = get_corporation_characters(request, self.corp4.corporation_id)
+        self.assertFalse(chars.exists())
+
     def test_returns_characters_in_corp_visible_to_user(self):
         # Django
         from django.contrib.auth.models import Permission

@@ -131,10 +131,10 @@ class MiningApiEndpoints:
                 output[_d]["volume"] += vol
                 output[_d]["value"] += value
 
-                try:
-                    mc = w.character.character.character_ownership.user.profile.main_character
-                except Exception as e:
-                    mc = w.character.character
+                # Only group by a main that belongs to the selected corporation.
+                character = w.character.character
+                main = character.character_ownership.user.profile.main_character
+                mc = main if main.corporation_id == corporation_id else character
 
                 if mc.character_id not in output[_d]["characters"]:
                     output[_d]["characters"][mc.character_id] = {

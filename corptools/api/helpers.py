@@ -170,11 +170,12 @@ def resolve_character_access(request, character_id, *, read_only_post=False):
 
 
 def get_corporation_characters(request, corporation_id):
-    return EveCharacter.objects.filter(
-        character_ownership__user__profile__main_character__corporation_id=corporation_id,
-        character_id__in=models.CharacterAudit.objects.visible_eve_characters(
-            request.user
-        ).values_list("character_id", flat=True)
+    """Include visible members and visible alts of mains in the corporation."""
+    return models.CharacterAudit.objects.visible_eve_characters(request.user).filter(
+        Q(corporation_id=corporation_id)
+        | Q(character_ownership__user__profile__main_character__corporation_id=corporation_id),
+        # A cached character without a linked account is not a known member.
+        character_ownership__user__profile__main_character__isnull=False,
     )
 
 

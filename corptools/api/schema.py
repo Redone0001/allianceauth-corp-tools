@@ -708,7 +708,7 @@ class Den(Schema):
 
 
 class CorpCharacterCounts(Schema):
-    # every character of members whose main is in the corp
+    # visible members plus visible alts of mains in the corp
     known_and_alts: int
     # of those, the ones actually in the corp
     known_in_corp: int
