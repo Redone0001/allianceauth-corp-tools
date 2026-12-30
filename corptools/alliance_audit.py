@@ -33,6 +33,8 @@ def _own_alliance(user):
 
 
 def can_view_alliance_audit(user):
+    if not user.has_perm("corptools.view_alliance_audit"):
+        return False
     return user.has_perm("corptools.global_corp_manager") or (
         user.has_perm("corptools.alliance_corp_manager") and bool(_own_alliance(user))
     )

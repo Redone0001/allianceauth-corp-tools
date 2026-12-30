@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
@@ -20,14 +21,43 @@ class TestAllianceAudit(CorptoolsTestCase):
         super().setUp()
         self.page = reverse("corptools:alliance_audit")
         self.refresh = reverse("corptools:refresh_alliance_roster", args=[self.alli2.alliance_id])
+        self.view_audit = Permission.objects.get_by_natural_key(
+            "view_alliance_audit", "corptools", "corporationaudit",
+        )
         self.client.force_login(self.user3)
         cache.clear()
 
     def grant(self):
-        self.user3.user_permissions.add(self.alliance_corp_manager, self.view_alliance_permission)
+        self.user3.user_permissions.add(self.view_audit, self.alliance_corp_manager, self.view_alliance_permission)
+
+    @patch("corptools.alliance_audit.update_alliance.apply_async")
+    def test_managers_need_the_audit_permission_for_navigation_page_and_refresh(self, queue):
+        for manager in (self.alliance_corp_manager, self.global_corp_manager):
+            with self.subTest(manager=manager.codename):
+                self.user3.user_permissions.set([manager, self.view_all_permission])
+                response = self.client.get(self.page)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(self.client.post(self.refresh).status_code, 403)
+                self.assertFalse(register_alliance_audit().render(response.wsgi_request))
+                self.assertNotContains(self.client.get("/audit/api/corp/menu"), self.page)
+        queue.assert_not_called()
+
+    def test_group_grant_and_revocation_take_effect_on_the_next_request(self):
+        group = Group.objects.create(name="Alliance leadership")
+        group.permissions.add(self.global_corp_manager, self.view_all_permission, self.view_audit)
+        self.user3.groups.add(group)
+        response = self.client.get(self.page)
+        self.assertTrue(response.context["show_members"])
+        self.assertIn(self.page, register_alliance_audit().render(response.wsgi_request))
+        self.assertContains(self.client.get("/audit/api/corp/menu"), self.page)
+        group.permissions.remove(self.view_audit)
+        self.assertEqual(self.client.get(self.page).status_code, 403)
+        self.assertNotContains(self.client.get("/audit/api/corp/menu"), self.page)
 
     def test_requires_an_alliance_scope_for_page_and_navigation(self):
-        self.user3.user_permissions.add(self.director_manager, self.own_corp_manager, self.view_all_permission)
+        self.user3.user_permissions.add(
+            self.view_audit, self.director_manager, self.own_corp_manager, self.view_all_permission,
+        )
         response = self.client.get(self.page)
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.head(self.page).status_code, 403)
@@ -50,7 +80,7 @@ class TestAllianceAudit(CorptoolsTestCase):
             self.assertEqual(self.client.get(self.page, {"alliance_id": value}).status_code, 404)
 
     def test_global_manager_may_switch_rosters_but_hr_is_scoped_separately(self):
-        self.user3.user_permissions.add(self.global_corp_manager, self.view_alliance_permission)
+        self.user3.user_permissions.add(self.view_audit, self.global_corp_manager, self.view_alliance_permission)
         own = self.client.get(self.page)
         self.assertTrue(own.context["show_members"])
         self.assertEqual(own.context["alliance"], self.alli2)

@@ -432,6 +432,8 @@ class CorporationAudit(models.Model):
             ('global_corp_manager', 'Can access all corporations\'s data.'),
             ('show_if_director',
              'Can access all corporations\'s where character is a director.'),
+            ('view_alliance_audit',
+             'Can view Alliance Audit and refresh rosters for managed alliances.'),
         )
 
 

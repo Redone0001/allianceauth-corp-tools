@@ -369,8 +369,13 @@ Applicant access ends when the last qualifying join request is approved, rejecte
 ### Alliance Audit
 
 Open **Alliance Audit** in the sidebar or **Corporation Audit → Dashboards →
-Alliance Audit** at `/audit/alliance/`. After installing this version, run
-`python manage.py collectstatic --noinput` to publish the search, filters and layout.
+Alliance Audit** at `/audit/alliance/`. Run `python manage.py migrate` to create
+the permission and `python manage.py collectstatic --noinput` to publish the assets.
+
+Grant **`corptools.view_alliance_audit`** to the Auth group that should see
+Alliance Audit and refresh rosters. This permission is required for both menu
+links and direct access. The following permissions determine which alliances
+and character statistics the group can see.
 
 | Scope | Roster and registration | Character coverage |
 | --- | --- | --- |
