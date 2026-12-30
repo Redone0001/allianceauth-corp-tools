@@ -159,7 +159,7 @@
                                         </div>
                                         {% if corp.percent != None %}
                                             <div class="progress mt-1" aria-hidden="true">
-                                                <div class="progress-bar {% if corp.known == corp.members %}bg-success{% else %}bg-primary{% endif %}" style="width: {{ corp.percent|unlocalize }}%"></div>
+                                                <div class="progress-bar{% if corp.known == corp.members %} coverage-full{% endif %}" style="width: {{ corp.percent|unlocalize }}%"></div>
                                             </div>
                                         {% else %}
                                             <small class="text-warning-emphasis">{% if corp.members %}{% translate "Check headcount" %}{% else %}{% translate "No headcount" %}{% endif %}</small>

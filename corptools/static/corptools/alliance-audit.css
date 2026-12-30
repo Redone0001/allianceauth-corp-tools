@@ -1,6 +1,12 @@
 #alliance-audit {
     font-variant-numeric: tabular-nums;
     container-type: inline-size;
+    --audit-success: color-mix(in srgb, var(--bs-success) 55%, var(--bs-body-color));
+}
+
+#alliance-audit :focus-visible {
+    outline: 2px solid var(--bs-body-color);
+    outline-offset: 2px;
 }
 
 #alliance-audit .audit-select {
@@ -23,9 +29,27 @@
     background: var(--bs-body-bg);
 }
 
+/* Darkly's emphasis colors are designed for the light backgrounds on badges.
+   Blend standalone status text toward the theme's foreground instead. */
+#alliance-audit .text-warning-emphasis:not(.badge) {
+    --bs-warning-text-emphasis: color-mix(in srgb, var(--bs-warning) 55%, var(--bs-body-color));
+}
+
+#alliance-audit .text-success-emphasis:not(.badge) {
+    --bs-success-text-emphasis: var(--audit-success);
+}
+
+#alliance-audit .text-danger-emphasis:not(.badge) {
+    --bs-danger-text-emphasis: color-mix(in srgb, var(--bs-danger) 55%, var(--bs-body-color));
+}
+
 #alliance-audit .btn-outline-secondary {
     --bs-btn-color: var(--bs-body-color);
     --bs-btn-border-color: var(--bs-border-color);
+    --bs-btn-hover-color: var(--bs-body-color);
+    --bs-btn-hover-bg: rgba(var(--bs-body-color-rgb), .1);
+    --bs-btn-active-color: var(--bs-btn-hover-color);
+    --bs-btn-active-bg: var(--bs-btn-hover-bg);
 }
 
 #roster-filters .btn {
@@ -47,14 +71,19 @@
     max-width: 100%;
 }
 
+#roster-search::placeholder {
+    color: inherit;
+    opacity: .75;
+}
+
 #alliance-roster :is(td, th) {
     padding: .8rem 1rem;
 }
 
 #alliance-roster thead {
     font-size: .875rem;
-    --bs-table-bg: var(--bs-tertiary-bg);
-    --bs-table-color: var(--bs-secondary-color);
+    --bs-table-bg: var(--bs-body-bg);
+    --bs-table-color: var(--bs-body-color);
 }
 
 #alliance-roster .audit-coverage {
@@ -63,7 +92,12 @@
 }
 
 #alliance-roster .progress {
+    --bs-progress-bar-bg: color-mix(in srgb, var(--bs-primary) 55%, var(--bs-body-color));
     height: .3rem;
+}
+
+#alliance-roster .coverage-full {
+    --bs-progress-bar-bg: var(--audit-success);
 }
 
 @container (max-width: 55rem) {
