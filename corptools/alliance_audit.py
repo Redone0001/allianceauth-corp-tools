@@ -23,7 +23,7 @@ from allianceauth.eveonline.tasks import update_alliance
 from allianceauth.services.hooks import get_extension_logger
 
 from .access_log import log_audit_page
-from .models import CharacterAudit
+from .models import CharacterAudit, CorptoolsConfiguration
 
 logger = get_extension_logger(__name__)
 
@@ -32,21 +32,24 @@ def _own_alliance(user):
     return getattr(user.profile.main_character, "alliance_id", None)
 
 
-def can_view_alliance_audit(user):
-    if not user.has_perm("corptools.view_alliance_audit"):
-        return False
-    return user.has_perm("corptools.global_corp_manager") or (
-        user.has_perm("corptools.alliance_corp_manager") and bool(_own_alliance(user))
-    )
-
-
 def _alliances(user):
-    if not can_view_alliance_audit(user):
+    if not user.has_perm("corptools.view_alliance_audit"):
         raise PermissionDenied
-    alliances = EveAllianceInfo.objects.order_by("alliance_name", "alliance_id")
-    if not user.has_perm("corptools.global_corp_manager"):
-        alliances = alliances.filter(alliance_id=_own_alliance(user))
-    return alliances
+    alliances = EveAllianceInfo.objects.filter(
+        corptools_audit_configurations=CorptoolsConfiguration.singleton_instance_id,
+    ).order_by("alliance_name", "alliance_id")
+    if user.has_perm("corptools.global_corp_manager"):
+        return alliances
+    if user.has_perm("corptools.alliance_corp_manager") and (own := _own_alliance(user)):
+        return alliances.filter(alliance_id=own)
+    raise PermissionDenied
+
+
+def can_view_alliance_audit(user):
+    try:
+        return _alliances(user).exists()
+    except PermissionDenied:
+        return False
 
 
 def _percentage(known, members):

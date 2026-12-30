@@ -372,6 +372,11 @@ Open **Alliance Audit** in the sidebar or **Corporation Audit → Dashboards →
 Alliance Audit** at `/audit/alliance/`. Run `python manage.py migrate` to create
 the permission and `python manage.py collectstatic --noinput` to publish the assets.
 
+In **Admin → CorpTools → CorpTools configuration**, choose **Alliances shown in
+Alliance Audit** by name or ticker and save. An empty selection hides the menu
+links and makes all rosters unavailable. The selection applies to direct links
+and roster refreshes, including for global managers and superusers.
+
 Grant **`corptools.view_alliance_audit`** to the Auth group that should see
 Alliance Audit and refresh rosters. This permission is required for both menu
 links and direct access. The following permissions determine which alliances
@@ -380,7 +385,7 @@ and character statistics the group can see.
 | Scope | Roster and registration | Character coverage |
 | --- | --- | --- |
 | Main character's alliance | `corptools.alliance_corp_manager` | Also grant `corptools.alliance_hr` |
-| All stored alliances | `corptools.global_corp_manager` | Also grant `corptools.global_hr` |
+| All selected alliances | `corptools.global_corp_manager` | Also grant `corptools.global_hr` |
 
 Global permissions include the corresponding own-alliance scope. A global
 corporation manager with only Alliance HR sees character statistics just for

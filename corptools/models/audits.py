@@ -13,7 +13,7 @@ from django.db import models
 from django.utils import timezone
 
 # Alliance Auth
-from allianceauth.eveonline.models import EveCharacter, EveCorporationInfo
+from allianceauth.eveonline.models import EveAllianceInfo, EveCharacter, EveCorporationInfo
 
 from .. import app_settings
 from ..managers import AuditCharacterManager, AuditCorporationManager
@@ -43,6 +43,11 @@ class EveLocation(models.Model):
 
 class CorptoolsConfiguration(SingletonModel):
     holding_corps = models.ManyToManyField(EveCorporationInfo, blank=True)
+    alliance_audit_alliances = models.ManyToManyField(
+        EveAllianceInfo, blank=True, related_name="corptools_audit_configurations",
+        verbose_name="Alliances shown in Alliance Audit",
+        help_text="Select which alliances authorized users can view and refresh. Leave empty to show none.",
+    )
     character_tracking_group = models.ForeignKey(
         Group, on_delete=models.SET_NULL, null=True, blank=True,
         related_name="+",

@@ -48,6 +48,14 @@ class EveLocationAdmin(admin.ModelAdmin):
 @admin.register(models.CorptoolsConfiguration)
 class ConfigAdmin(AutocompleteMediaMixin, SingletonModelAdmin):
     autocomplete_fields = ["holding_corps"]
+    filter_horizontal = ("alliance_audit_alliances",)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        field = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name == "alliance_audit_alliances":
+            field.queryset = field.queryset.order_by("alliance_name", "alliance_id")
+            field.label_from_instance = lambda alliance: f"{alliance.alliance_name} [{alliance.alliance_ticker}]"
+        return field
 
 
 class DashboardAccessForm(forms.ModelForm):

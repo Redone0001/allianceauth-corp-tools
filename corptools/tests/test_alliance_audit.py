@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
+from django.forms.models import model_to_dict
 from django.test import Client
 from django.urls import reverse
 
@@ -11,7 +12,7 @@ from allianceauth.eveonline.models import EveCorporationInfo
 from corptools.access_log import logger
 from corptools.alliance_audit import alliance_coverage
 from corptools.auth_hooks import register_alliance_audit
-from corptools.models import CharacterAudit, CorporationAudit
+from corptools.models import CharacterAudit, CorporationAudit, CorptoolsConfiguration
 
 from . import CorptoolsTestCase
 
@@ -26,9 +27,62 @@ class TestAllianceAudit(CorptoolsTestCase):
         )
         self.client.force_login(self.user3)
         cache.clear()
+        self.config = CorptoolsConfiguration.get_solo()
+        self.config.alliance_audit_alliances.set([self.alli1, self.alli2])
 
     def grant(self):
         self.user3.user_permissions.add(self.view_audit, self.alliance_corp_manager, self.view_alliance_permission)
+
+    def test_admin_can_select_by_name_or_ticker_and_clear_the_list(self):
+        self.user3.is_staff = self.user3.is_superuser = True
+        self.user3.save()
+        url = reverse("admin:corptools_corptoolsconfiguration_change", args=[self.config.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Alliances shown in Alliance Audit")
+        self.assertContains(page, f"{self.alli1.alliance_name} [{self.alli1.alliance_ticker}]")
+        data = {k: v for k, v in model_to_dict(self.config).items() if v is not None}
+        data["holding_corps"] = [self.corp1.pk]
+        for selected in ([self.alli1], [self.alli1, self.alli2], []):
+            data["alliance_audit_alliances"] = [a.pk for a in selected]
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+            self.assertCountEqual(self.config.alliance_audit_alliances.all(), selected)
+            self.assertEqual(list(self.config.holding_corps.all()), [self.corp1])
+
+    @patch("corptools.alliance_audit.update_alliance.apply_async")
+    def test_unselected_alliance_is_blocked_even_for_global_managers(self, queue):
+        self.user3.user_permissions.add(self.view_audit, self.global_corp_manager, self.view_all_permission)
+        self.config.alliance_audit_alliances.remove(self.alli2)
+        page = self.client.get(self.page)
+        self.assertEqual(page.context["alliances"], [self.alli1])
+        self.assertEqual(page.context["alliance"], self.alli1)
+        # Auth's profile card still shows the user's own alliance.
+        self.assertNotContains(page, self.refresh)
+        self.assertNotContains(page, self.corp4.corporation_name)
+        self.assertEqual(self.client.get(self.page, {"alliance_id": self.alli2.alliance_id}).status_code, 404)
+        self.assertEqual(self.client.post(self.refresh).status_code, 404)
+        queue.assert_not_called()
+
+    def test_alliance_manager_cannot_see_another_alliance_if_own_is_unselected(self):
+        self.grant()
+        self.config.alliance_audit_alliances.remove(self.alli2)
+        page = self.client.get(self.page)
+        self.assertEqual(page.context["alliances"], [])
+        self.assertFalse(register_alliance_audit().render(page.wsgi_request))
+        self.assertNotContains(self.client.get("/audit/api/corp/menu"), self.page)
+
+    @patch("corptools.alliance_audit.update_alliance.apply_async")
+    def test_empty_selection_hides_navigation_and_disables_refresh_even_for_superusers(self, queue):
+        self.user3.is_superuser = True
+        self.user3.save()
+        self.config.alliance_audit_alliances.clear()
+        page = self.client.get(self.page)
+        self.assertContains(page, "No alliances are available")
+        self.assertNotContains(page, "Refresh roster")
+        self.assertFalse(register_alliance_audit().render(page.wsgi_request))
+        self.assertNotContains(self.client.get("/audit/api/corp/menu"), self.page)
+        self.assertEqual(self.client.get(self.page, {"alliance_id": self.alli2.alliance_id}).status_code, 404)
+        self.assertEqual(self.client.post(self.refresh).status_code, 404)
+        queue.assert_not_called()
 
     @patch("corptools.alliance_audit.update_alliance.apply_async")
     def test_managers_need_the_audit_permission_for_navigation_page_and_refresh(self, queue):

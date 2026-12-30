@@ -41,7 +41,7 @@
     </header>
 
     {% if not alliance %}
-        <p class="alert alert-info">{% translate "No alliance records are available. Alliance Auth needs to sync the alliance first." %}</p>
+        <p class="alert alert-info">{% translate "No alliances are available to you. An administrator can select alliances in CorpTools configuration." %}</p>
     {% elif not corporations %}
         <p class="alert alert-info">{% translate "No corporations are stored for this alliance. Use Refresh roster to check for members in EVE." %}</p>
     {% else %}
