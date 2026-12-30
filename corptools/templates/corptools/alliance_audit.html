@@ -1,0 +1,210 @@
+{% extends "allianceauth/base-bs5.html" %}
+{% load humanize i18n l10n static %}
+
+{% block page_title %}{% translate "Alliance Audit" %}{% endblock %}
+{% block header_nav_collapse_left %}{% include "corptools/top_menu.html" %}{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'corptools/alliance-audit.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="alliance-audit">
+    <header class="d-flex flex-wrap align-items-center gap-3 mb-4">
+        {% if alliance %}
+            <img class="rounded" width="56" height="56" src="{{ alliance.logo_url_64 }}" alt="">
+        {% endif %}
+        <div class="me-auto">
+            <h1 class="h3 mb-1">{% translate "Alliance Audit" %}</h1>
+            {% if alliance %}
+                <span class="text-body-secondary">{{ alliance.alliance_name }} [{{ alliance.alliance_ticker }}]</span>
+            {% endif %}
+        </div>
+        {% if alliances|length > 1 %}
+            <form method="get" class="d-flex gap-2 audit-select">
+                <label for="audit-alliance" class="visually-hidden">{% translate "Alliance" %}</label>
+                <select id="audit-alliance" name="alliance_id" class="form-select">
+                    {% for choice in alliances %}
+                        <option value="{{ choice.alliance_id|unlocalize }}"{% if choice == alliance %} selected{% endif %}>{{ choice.alliance_name }} [{{ choice.alliance_ticker }}]</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-primary" type="submit">{% translate "View" %}</button>
+            </form>
+        {% endif %}
+        {% if alliance %}
+            <form method="post" action="{% url 'corptools:refresh_alliance_roster' alliance.alliance_id %}">
+                {% csrf_token %}
+                <button class="btn btn-outline-secondary" type="submit">
+                    <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i> {% translate "Refresh roster" %}
+                </button>
+            </form>
+        {% endif %}
+    </header>
+
+    {% if not alliance %}
+        <p class="alert alert-info">{% translate "No alliance records are available. Alliance Auth needs to sync the alliance first." %}</p>
+    {% elif not corporations %}
+        <p class="alert alert-info">{% translate "No corporations are stored for this alliance. Use Refresh roster to check for members in EVE." %}</p>
+    {% else %}
+        <section class="card mb-3 audit-summary{% if not show_members %} restricted{% endif %}" aria-label="{% translate 'Alliance totals' %}">
+            <div class="card-body">
+                <h2 class="h6 text-body-secondary">{% translate "Registered corporations" %}</h2>
+                <strong class="h3">{{ summary.registered|intcomma }} <span class="text-body-secondary fw-normal">/ {{ summary.total|intcomma }}</span></strong>
+                <div class="small mt-1{% if summary.unregistered %} text-warning-emphasis{% endif %}">
+                    {{ summary.unregistered|intcomma }} {% translate "unregistered" %}
+                </div>
+            </div>
+            {% if show_members %}
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary">{% translate "Fully covered" %}</h2>
+                    <strong class="h3 text-success-emphasis">{{ summary.complete|intcomma }}</strong>
+                    <div class="small mt-1">{% translate "Registered, all members active" %}</div>
+                </div>
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary">{% translate "Known characters" %}</h2>
+                    <strong class="h3">{% if summary.percent != None %}{{ summary.percent|floatformat:"-1" }}%{% else %}—{% endif %}</strong>
+                    <div class="small mt-1">
+                        {% if summary.percent != None %}
+                            {{ summary.known|intcomma }} / {{ summary.members|intcomma }} {% translate "members" %}
+                        {% else %}
+                            {% translate "No reliable headcounts" %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body">
+                    <h2 class="h6 text-body-secondary">{% translate "Not loading" %}</h2>
+                    <strong class="h3{% if summary.failing %} text-danger-emphasis{% endif %}">{{ summary.failing|intcomma }}</strong>
+                    <div class="small mt-1">{{ summary.inactive|intcomma }} {% translate "inactive" %} · {{ summary.missing|intcomma }} {% translate "without an audit" %}</div>
+                </div>
+            {% else %}
+                <p class="card-body mb-0 d-flex align-items-center">{% translate "Character coverage requires Alliance HR for your own alliance or Global HR. Only corporation registration and headcounts are shown." %}</p>
+            {% endif %}
+        </section>
+        {% if summary.excluded %}
+            <p class="small text-warning-emphasis">
+                <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                {% blocktranslate count count=summary.excluded %}The alliance percentage excludes one corporation with a missing or inconsistent headcount.{% plural %}The alliance percentage excludes {{ count }} corporations with missing or inconsistent headcounts.{% endblocktranslate %}
+            </p>
+        {% endif %}
+
+        <section class="card" aria-label="{% translate 'Corporation roster' %}">
+            <div id="roster-filters" hidden>
+                <div class="d-flex flex-wrap gap-2 align-items-center p-3 border-bottom">
+                    <div class="d-flex flex-wrap gap-1 me-auto" role="group" aria-label="{% translate 'Filter corporations' %}">
+                        <button class="btn btn-sm" data-filter="all" aria-pressed="true">{% translate "All" %} {{ summary.total|intcomma }}</button>
+                        <button class="btn btn-sm" data-filter="unregistered" aria-pressed="false">{% translate "Unregistered" %} {{ summary.unregistered|intcomma }}</button>
+                        {% if show_members %}
+                            <button class="btn btn-sm" data-filter="gaps" aria-pressed="false">{% translate "Coverage gaps" %}</button>
+                            <button class="btn btn-sm" data-filter="failing" aria-pressed="false">{% translate "Not loading" %}</button>
+                            <button class="btn btn-sm" data-filter="complete" aria-pressed="false">{% translate "Fully covered" %}</button>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="search" class="form-control form-control-sm" id="roster-search"
+                               aria-label="{% translate 'Search by corporation or ticker' %}" placeholder="{% translate 'Corporation or ticker' %}">
+                        <select class="form-select form-select-sm" id="roster-sort" aria-label="{% translate 'Sort corporations' %}">
+                            <option value="priority">{% translate "Unregistered first" %}</option>
+                            <option value="name">{% translate "Corporation A–Z" %}</option>
+                            {% if show_members %}
+                                <option value="coverage">{% translate "Lowest coverage" %}</option>
+                                <option value="failing">{% translate "Most not loading" %}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <table class="table table-hover align-middle mb-0" id="alliance-roster">
+                <thead>
+                    <tr>
+                        <th scope="col">{% translate "Corporation" %}</th>
+                        <th scope="col">{% translate "Corp Audit" %}</th>
+                        {% if show_members %}
+                            <th scope="col">{% translate "Known / members" %}</th>
+                            <th scope="col">{% translate "Not loading" %}</th>
+                        {% else %}
+                            <th scope="col">{% translate "Members" %}</th>
+                        {% endif %}
+                        <th scope="col" class="text-end">{% translate "Action" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for corp in corporations %}
+                        <tr data-name="{{ corp.name }} {{ corp.ticker }}"
+                            {% if not corp.registered %}data-unregistered{% endif %}
+                            {% if show_members %}
+                                data-coverage="{{ corp.percent|default_if_none:'101'|unlocalize }}"
+                                data-failures="{{ corp.failing|unlocalize }}"
+                                {% if corp.percent == None or corp.known < corp.members %}data-gaps{% endif %}
+                                {% if corp.failing %}data-failing{% endif %}
+                                {% if corp.complete %}data-complete{% endif %}
+                            {% endif %}>
+                            <th scope="row">
+                                <div class="d-flex gap-2 align-items-center">
+                                    <img src="{{ corp.logo }}" width="32" height="32" alt="" loading="lazy" class="rounded">
+                                    <div class="text-break">{{ corp.name }}<small class="d-block fw-normal text-body-secondary">{{ corp.ticker }}</small></div>
+                                </div>
+                            </th>
+                            <td>
+                                {% if corp.registered %}
+                                    <span class="badge text-success-emphasis bg-success-subtle">{% translate "Registered" %}</span>
+                                {% else %}
+                                    <span class="badge text-warning-emphasis bg-warning-subtle">{% translate "Unregistered" %}</span>
+                                {% endif %}
+                            </td>
+                            {% if show_members %}
+                                <td>
+                                    <div class="audit-coverage">
+                                        <div class="d-flex justify-content-between gap-2">
+                                            <span><span class="audit-label d-none">{% translate "Known" %} </span>{{ corp.known|intcomma }} / {{ corp.members|default_if_none:"—"|intcomma }}</span>
+                                            {% if corp.percent != None %}<strong>{{ corp.percent|floatformat:"-1" }}%</strong>{% endif %}
+                                        </div>
+                                        {% if corp.percent != None %}
+                                            <div class="progress mt-1" aria-hidden="true">
+                                                <div class="progress-bar {% if corp.known == corp.members %}bg-success{% else %}bg-primary{% endif %}" style="width: {{ corp.percent|unlocalize }}%"></div>
+                                            </div>
+                                        {% else %}
+                                            <small class="text-warning-emphasis">{% if corp.members %}{% translate "Check headcount" %}{% else %}{% translate "No headcount" %}{% endif %}</small>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="audit-label d-none">{% translate "Not loading" %} </span>
+                                    <strong{% if corp.failing %} class="text-danger-emphasis"{% endif %}>{{ corp.failing|intcomma }}</strong>
+                                    {% if corp.failing %}
+                                        <small class="d-block text-body-secondary">{{ corp.inactive|intcomma }} {% translate "inactive" %} · {{ corp.missing|intcomma }} {% translate "missing" %}</small>
+                                    {% endif %}
+                                </td>
+                            {% else %}
+                                <td>{{ corp.members|default_if_none:"—"|intcomma }} <span class="audit-label d-none">{% translate "members" %}</span></td>
+                            {% endif %}
+                            <td class="text-end text-nowrap">
+                                {% if corp.registered %}
+                                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'corptools:corp_react' %}/glance?cid={{ corp.corporation_id|unlocalize }}">{% translate "Open audit" %}</a>
+                                {% else %}
+                                    <a class="btn btn-sm btn-primary" href="{% url 'corptools:add_corp_options' %}">{% translate "Register via EVE" %}</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p id="roster-empty" class="text-center text-body-secondary my-4" hidden>{% translate "No corporations match these filters." %}</p>
+            <div class="card-footer small d-flex flex-wrap justify-content-between gap-2">
+                <span aria-live="polite"><span id="roster-count">{{ summary.total|intcomma }}</span> / {{ summary.total|intcomma }} {% translate "corporations" %}</span>
+                <span>{% translate "To register, sign in with a director of the selected corporation." %}</span>
+            </div>
+        </section>
+        <details class="mt-3 small text-body-secondary">
+            <summary>{% translate "How coverage and registration are calculated" %}</summary>
+            <p class="mt-2 mb-1">{% translate "Registration means a Corp Audit record exists. Refresh roster asks Alliance Auth to check public EVE membership. It does not register corporations or test their tokens." %}</p>
+            {% if show_members %}
+                <p class="mb-1">{% translate "Known characters are linked to an Auth account with a main. Each counts only in its current corporation. Coverage divides known characters by the stored EVE member count." %}</p>
+                <p class="mb-1">{% translate "Not loading counts known characters with an inactive or missing Character Audit at the last check. Unlinked members only reduce coverage. A corporation is fully covered when it is registered and every member has an active audit." %}</p>
+            {% endif %}
+        </details>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_javascript %}
+    {% if corporations %}<script src="{% static 'corptools/alliance-audit.js' %}" defer></script>{% endif %}
+{% endblock %}

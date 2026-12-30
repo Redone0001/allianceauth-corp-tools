@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from ... import app_settings
+from ...alliance_audit import can_view_alliance_audit
 from ...models.dashboard_access import CorporationDashboard, has_structure_access
 from .. import schema
 from ..helpers import has_corp_manager_permission
@@ -242,6 +243,9 @@ class MenuApiEndpoints:
                 "name": _("Dashboards"),
                 "links": []
             }
+            if can_view_alliance_audit(user):
+                _dashboards["links"].append(
+                    {"name": _("Alliance Audit"), "link": reverse("corptools:alliance_audit")})
             if manager_tier:
                 _dashboards["links"].append(
                     {"name": _("Industry Dashboard"), "link": reverse("corptools:industry_dashboard")})

@@ -3,6 +3,7 @@ from django.urls import include, path, re_path
 
 from . import tracking_views, views
 from .access_log import audit_api_urls
+from .alliance_audit import alliance_audit, refresh_alliance_roster
 from .api import api
 
 app_name = 'corptools'
@@ -10,6 +11,8 @@ app_name = 'corptools'
 urlpatterns = [
     # path('', views.corptools_menu, name='view'),
     re_path(r'^api/', audit_api_urls(api.urls)),
+    path('alliance/', alliance_audit, name='alliance_audit'),
+    path('alliance/<int:alliance_id>/refresh/', refresh_alliance_roster, name='refresh_alliance_roster'),
     path('tracking/', tracking_views.character_tracking, name='character_tracking'),
     path(
         'r/',

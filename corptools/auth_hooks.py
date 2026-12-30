@@ -6,6 +6,7 @@ from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from . import app_settings, models, urls
+from .alliance_audit import can_view_alliance_audit
 from .api.helpers import can_view_industry
 from .managers import unlinked_character_records
 from .models.dashboard_access import CorporationDashboard, has_corp_audit_access
@@ -58,6 +59,22 @@ class CorporationAudit(MenuItemHook):
 
     def render(self, request):
         return super().render(request) if has_corp_audit_access(request.user) else ""
+
+
+class AllianceAudit(MenuItemHook):
+    def __init__(self):
+        super().__init__(
+            _("Alliance Audit"), "fas fa-sitemap fa-fw", "corptools:alliance_audit",
+            navactive=["corptools:alliance_audit"],
+        )
+
+    def render(self, request):
+        return super().render(request) if can_view_alliance_audit(request.user) else ""
+
+
+@hooks.register("menu_item_hook")
+def register_alliance_audit():
+    return AllianceAudit()
 
 
 class DashboardLink(MenuItemHook):

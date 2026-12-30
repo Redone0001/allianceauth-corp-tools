@@ -46,6 +46,8 @@ Included "Bits and Bobs":
     - Jump Bridge Dashboard
     - Sov Dashboard
   - Assets
+- Alliance Audit
+  - Corporation registration, character coverage and inactive or missing audits
 - [Sec Group](https://github.com/Solar-Helix-Independent-Transport/allianceauth-secure-groups) Filters
   - Assets
     - Location
@@ -363,6 +365,38 @@ Grant `corptools.view_characteraudit` and either or both permissions below to a 
 Set **Group Leaders** or **Group Leader Groups** on each group to review. Alliance Auth recognizes leader group membership assigned by a state-based Auto Groups rule. The Account List includes internal groups with assigned leaders. For groups listed under **Group Management → Group Membership**, open the group and click **Audit** next to a member. The same link appears on join and leave requests when the reviewer can access that account.
 
 Applicant access ends when the last qualifying join request is approved, rejected, or withdrawn. Grant both permissions for continuous access after approval. Membership access ends when the member leaves the last qualifying group or the reviewer stops leading it. Any independent audit permissions still apply.
+
+### Alliance Audit
+
+Open **Alliance Audit** in the sidebar or **Corporation Audit → Dashboards →
+Alliance Audit** at `/audit/alliance/`. After installing this version, run
+`python manage.py collectstatic --noinput` to publish the search, filters and layout.
+
+| Scope | Roster and registration | Character coverage |
+| --- | --- | --- |
+| Main character's alliance | `corptools.alliance_corp_manager` | Also grant `corptools.alliance_hr` |
+| All stored alliances | `corptools.global_corp_manager` | Also grant `corptools.global_hr` |
+
+Global permissions include the corresponding own-alliance scope. A global
+corporation manager with only Alliance HR sees character statistics just for
+their own alliance. Corporation-only, director and holding corporation access
+do not grant this view.
+
+Select **Unregistered** to find corporations on Alliance Auth's stored roster
+that have no CorpTools corporation audit, including corporations with no known
+characters. A linked character can also identify a corporation before its
+corporation record arrives. **Refresh roster** queues Alliance Auth's normal
+EVE alliance update, at most once per alliance every five minutes. Reload
+after the job finishes. Use **Register via EVE** with a director from the
+intended corporation. Refreshing alone never registers a corporation.
+
+Each linked character with an account main counts once in its own corporation.
+The alliance percentage divides total known characters by total EVE members,
+excluding corporations whose stored headcount is missing, zero or smaller than
+the number known. **Not loading** counts linked characters whose audit is
+missing or was last marked inactive. **Fully covered** requires registration,
+a positive matching headcount and an active audit for every member. This
+reflects stored data and does not check whether a corporation token still works.
 
 ### Corporation
 
